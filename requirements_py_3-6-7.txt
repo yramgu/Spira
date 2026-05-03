@@ -1,0 +1,9 @@
+matplotlib==3.3.3
+numpy==1.19.4
+pandas==1.1.5
+PyQt5==5.15.2
+scipy==1.5.4
+sphinx==4.4.0
+pyqtgraph==0.11.1
+PIL==8.0.1
+auto-py-to-exe==2.29.0

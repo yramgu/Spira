@@ -1,0 +1,28 @@
+11/11/2024 21:45:34 [    INFO]: coquille_explorer   <module>                       **********************************************
+11/11/2024 21:45:34 [    INFO]: coquille_explorer   <module>                       *              Coquille Explorer             *
+11/11/2024 21:45:34 [    INFO]: coquille_explorer   <module>                       *              Y.Ramgulam - 2024             *
+11/11/2024 21:45:34 [    INFO]: coquille_explorer   <module>                       *                    V1.0                    *
+11/11/2024 21:45:34 [    INFO]: coquille_explorer   <module>                       **********************************************
+
+11/11/2024 21:45:34 [    INFO]: class_config        load_config                    config file: d:\python\coquillages/config/config.json:
+{
+    "Version": "1",
+    "User_Settings": {
+        "loggingLevel": "DEBUG",
+        "mode": "DEBUG",
+        "db": "coquille_database.db",
+        "max_display": 0
+    }
+}
+11/11/2024 21:45:35 [    INFO]: class_db            open_db                        Opening database d:\python\coquillages/database/coquille_database.db
+11/11/2024 21:45:35 [    INFO]: class_db            get_data                       Loading data from DB
+11/11/2024 21:45:35 [    INFO]: class_map           load_image                     Opening map
+11/11/2024 21:45:40 [    INFO]: coquille_explorer   table_clicked                  Displaying item: Famille: Conidae, Espece: pennaceus, Variante: 1 at index 2
+11/11/2024 21:45:40 [    INFO]: class_image         load_image                     Opening image
+11/11/2024 21:45:42 [    INFO]: coquille_explorer   table_clicked                  Displaying item: Famille: Conidae, Espece: pennaceus, Variante: 2 at index 4
+11/11/2024 21:45:42 [    INFO]: class_image         load_image                     Opening image
+11/11/2024 21:45:43 [    INFO]: coquille_explorer   table_clicked                  Displaying item: Famille: Cypraeidae, Espece: Tigris, Variante: 1 at index 1
+11/11/2024 21:45:43 [    INFO]: class_image         load_image                     Opening image
+11/11/2024 21:45:52 [    INFO]: coquille_explorer   table_clicked                  Displaying item: Famille: Conidae, Espece: pennaceus, Variante: 1 at index 2
+11/11/2024 21:45:52 [    INFO]: class_image         load_image                     Opening image
+11/11/2024 21:46:03 [    INFO]: coquille_explorer   closeEvent                     Closing program

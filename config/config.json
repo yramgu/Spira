@@ -1,0 +1,9 @@
+{
+    "Version": "1",
+    "User_Settings": {
+		  "loggingLevel": "DEBUG",
+		  "mode": "DEBUG",
+		  "db": "coquille_database.db",
+      "max_display": 0
+    }
+}
