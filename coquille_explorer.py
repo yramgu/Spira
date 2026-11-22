@@ -253,8 +253,8 @@ class Window(QMainWindow, Ui_MainWindow):
         Display tool information
         """
         msg = QMessageBox(self)
-        msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(96, 96))
-        msg.setText(f"(c) Y.RAMGULAM - 2024 \n Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
+        msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(115, 115))
+        msg.setText(f"© Y. RAMGULAM – 2026\nSpira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
         msg.setWindowTitle("À propos de Spira")
         msg.exec_()
 
