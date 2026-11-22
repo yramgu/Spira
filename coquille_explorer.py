@@ -102,6 +102,8 @@ class Window(QMainWindow, Ui_MainWindow):
         # set icon
         self.icon = self.config.path + '/ui/icon.ico'
         self.setWindowIcon(QtGui.QIcon(self.icon))
+        # application icon: every dialog and message box shows it too (not only the main window)
+        QtWidgets.QApplication.instance().setWindowIcon(QtGui.QIcon(self.icon))
 
         # Get logger
         logging.getLogger().setLevel(logging.DEBUG)
@@ -250,10 +252,10 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         Display tool information
         """
-        msg = QMessageBox()
-        msg.setIconPixmap(QtGui.QPixmap(self.icon))
+        msg = QMessageBox(self)
+        msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(96, 96))
         msg.setText(f"(c) Y.RAMGULAM - 2024 \n Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
-        msg.setWindowTitle("About")
+        msg.setWindowTitle("À propos de Spira")
         msg.exec_()
 
     def display_warning_delete(self):
