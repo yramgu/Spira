@@ -47,8 +47,8 @@ ui/world_map.json         World map outlines (Natural Earth)
 ui/manual/                User manual: manuel.md (source), manuel.html (built), img/
 tools/build_manual.py     Builds ui/manual/manuel.html from manuel.md
 tools/manual_screenshots.py  Regenerates the manual screenshots on a demo collection
+tools/build_exe.py        Builds the Windows application into release/coquille_explorer/
 divers/                   Sample shell photos
-exe/                      Old packaging configs (auto-py-to-exe, Inno Setup); their paths need updating
 ```
 
 Photos are stored in the database as BLOBs (`Images` table, one per shell `Id`). There are no separate image files. The schema is upgraded automatically when the application opens an older database.
@@ -101,5 +101,13 @@ Rebuild the user manual:
 python tools/manual_screenshots.py   # optional: refresh the screenshots
 python tools/build_manual.py
 ```
+
+Build the Windows application (needs `pyinstaller`, not in the requirements):
+
+```bash
+python tools/build_exe.py
+```
+
+It makes a one-folder build (`Spira.exe` + `_internal/`), which starts faster than a one-file exe. The result goes to `release/coquille_explorer/` (git-ignored), with `ui/` refreshed. `config/` and `database/` are copied there only if missing, so a rebuild keeps the release's settings and collection. Copy the whole folder to install the app.
 
 Back up `database/coquille_database.db` before testing database changes, or work on a copy of it.
