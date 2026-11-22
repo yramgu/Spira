@@ -211,7 +211,7 @@ Une vue d'ensemble de votre collection :
 - chaque **famille** avec son nombre de coquillages (cliquez sur une famille pour l'afficher dans la liste) ;
 - la **carte** de tous vos coquillages ;
 - les **plus précieux** (cliquez sur l'un d'eux pour voir sa fiche, voir ci-dessous) ;
-- ce qu'il reste **à compléter** dans vos fiches.
+- ce qu'il reste **à compléter** dans vos fiches (voir ci-dessous).
 
 ![La fenêtre des statistiques](img/21_statistiques.jpg)
 
@@ -224,6 +224,23 @@ Une vue d'ensemble de votre collection :
    ou sur **Afficher dans la collection** pour le retrouver dans la liste.
 
 ![La fiche d'un coquillage dans une petite fenêtre](img/21b_fiche_popup.jpg)
+
+**Compléter les fiches incomplètes**
+
+Dans **Fiches à compléter**, chaque ligne montre combien de fiches ont cette information.
+Quand il en manque, la ligne se termine par **Voir les … ›**.
+
+1. Cliquez sur une ligne, par exemple **Stockage**.
+2. La liste ne montre plus que les fiches **sans stockage**. Un bandeau orange le rappelle **(1)**.
+   La première fiche **(2)** est déjà choisie.
+3. Cliquez sur **Modifier** **(3)**, remplissez la case, puis cliquez sur **Enregistrer**.
+4. La fiche complétée disparaît de la liste. Passez à la suivante.
+
+![La liste des fiches sans stockage, prêtes à être complétées](img/21c_completer.jpg)
+
+!!! tip "Quand tout est complet"
+    Le bandeau affiche « Bravo ! Il n'y a plus de fiche sans stockage ».
+    Cliquez sur **Effacer** pour revoir toute la collection.
 
 ### Recherche avancée
 

@@ -92,13 +92,14 @@ def compute_stats(rows, ids_with_image=()):
 
     positions = [(float(r["lon"]), float(r["lat"])) for r in rows if geo.is_valid(r.get("lon"), r.get("lat"))]
     total = len(rows)
+    # (label, filled count, key used to list the incomplete shells - see Window.show_missing)
     completeness = [
-        ("Photo",        sum(1 for r in rows if int(r["Id"]) in ids_with_image)),
-        ("Position",     len(positions)),
-        ("Stockage",     sum(1 for r in rows if _text(r.get("Stockage")))),
-        ("Prix estimé",  sum(1 for v in est if v is not None)),
-        ("Prix acheté",  sum(1 for v in paid if v is not None)),
-        ("Auteur",       sum(1 for r in rows if _text(r.get("Auteur")))),
+        ("Photo",        sum(1 for r in rows if int(r["Id"]) in ids_with_image), "photo"),
+        ("Position",     len(positions), "position"),
+        ("Stockage",     sum(1 for r in rows if _text(r.get("Stockage"))), "Stockage"),
+        ("Prix estimé",  sum(1 for v in est if v is not None), "Prix_est"),
+        ("Prix acheté",  sum(1 for v in paid if v is not None), "Prix_rel"),
+        ("Auteur",       sum(1 for r in rows if _text(r.get("Auteur"))), "Auteur"),
     ]
     return {
         "total":        total,
@@ -111,7 +112,7 @@ def compute_stats(rows, ids_with_image=()):
         "n_paid":       sum(1 for v in paid if v is not None),
         "valuable":     valuable,
         "positions":    positions,
-        "completeness": [(label, count, total) for label, count in completeness],
+        "completeness": [(label, count, total, key) for label, count, key in completeness],
     }
 
 
@@ -235,6 +236,8 @@ QLabel#statsTitle {{ font-size: 17pt; font-weight: 700; }}
 QFrame#statRow {{ border-radius: 8px; background: transparent; }}
 QFrame#statRow:hover {{ background: {theme.SURFACE_ALT}; }}
 QLabel#figure {{ color: {theme.INK_SOFT}; }}
+QLabel#completeAction {{ color: {theme.ACCENT}; font-weight: 600; }}
+QLabel#completeDone {{ color: {theme.MUTED}; }}
 QLabel#emptyNote {{ color: {theme.MUTED}; padding: 12px 0; }}
 """
 
@@ -244,6 +247,7 @@ class StatsDialog(QDialog):
     Outils > Statistiques
     """
     family_selected = pyqtSignal(str)     # user clicked a family: filter the collection on it
+    missing_selected = pyqtSignal(str)    # user clicked an incomplete line: list the shells to complete
     entry_selected  = pyqtSignal(int)     # user clicked a shell: show its fiche in a pop-up
 
     def __init__(self, stats, map_file, parent=None):
@@ -396,33 +400,54 @@ class StatsDialog(QDialog):
         return card
 
     def _completeness_card(self):
-        card, box = _card("Fiches à compléter", "informations renseignées")
+        card, box = _card("Fiches à compléter", "cliquez pour voir les fiches incomplètes")
         metrics = QFontMetrics(self.font())
         completeness = self.stats["completeness"]
-        name_width = max(metrics.horizontalAdvance(label) for label, _, _ in completeness) + 16
-        figure_width = max(metrics.horizontalAdvance(f"{c} / {t}") for _, c, t in completeness) + 12
-        for label, count, total in completeness:
-            line = QGridLayout()
-            line.setContentsMargins(8, 3, 8, 3)
+        name_width = max(metrics.horizontalAdvance(label) for label, _, _, _ in completeness) + 16
+        figure_width = max(metrics.horizontalAdvance(f"{c} / {t}") for _, c, t, _ in completeness) + 12
+        action_width = max(metrics.horizontalAdvance(self._action_text(t - c)) for _, c, t, _ in completeness) + 12
+        for label, count, total, key in completeness:
+            missing = total - count
+            # incomplete lines are clickable: they list the shells to complete in the main window
+            row = ClickableRow() if missing else QFrame()
+            line = QGridLayout(row)
+            line.setContentsMargins(8, 4, 8, 4)
             line.setHorizontalSpacing(12)
             name = _label(label)
             name.setFixedWidth(name_width)
             line.addWidget(name, 0, 0)
-            bar = Bar(count / total if total else 0)
-            missing = total - count
-            bar.setToolTip(f"{label} : {count} fiche(s) sur {total}" + (f" — {missing} à compléter" if missing else " — complet"))
-            line.addWidget(bar, 0, 1)
+            line.addWidget(Bar(count / total if total else 0), 0, 1)
             figure = _label(f"{count} / {total}", name="figure", align=Qt.AlignRight | Qt.AlignVCenter)
             figure.setFixedWidth(figure_width)
             line.addWidget(figure, 0, 2)
+            action = _label(self._action_text(missing), name="completeAction" if missing else "completeDone",
+                            align=Qt.AlignRight | Qt.AlignVCenter)
+            action.setFixedWidth(action_width)
+            line.addWidget(action, 0, 3)
             line.setColumnStretch(1, 1)
-            box.addLayout(line)
+            if missing:
+                row.setToolTip(f"Cliquez pour afficher les {missing} fiche{'s' if missing > 1 else ''} "
+                               f"sans {label.lower()} dans la collection")
+                row.clicked.connect(lambda key=key: self._pick_missing(key))
+            else:
+                row.setToolTip(f"{label} : toutes les fiches sont complètes")
+            box.addWidget(row)
         return card
+
+    @staticmethod
+    def _action_text(missing):
+        if not missing:
+            return "Complet"
+        return f"Voir {'la' if missing == 1 else 'les'} {missing} ›"
 
     #---------------------------------------------------------------- actions
 
     def _pick_family(self, name):
         self.family_selected.emit(name)
+        self.accept()
+
+    def _pick_missing(self, key):
+        self.missing_selected.emit(key)
         self.accept()
 
     def _pick_entry(self, entry_id):

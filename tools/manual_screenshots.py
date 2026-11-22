@@ -31,10 +31,10 @@ DEMO = [
     ("Conidae", "omaria", "Hwass, 1792", "Île Maurice, Flic en Flac", "Vitrine 1", "52 mm", "45", "30", "", 57.37, -20.28, "Conus_omaria_002.jpg"),
     ("Conidae", "pennaceus", "Born, 1778", "Madagascar, Tuléar", "Vitrine 1", "48 mm", "25", "18", "", 43.67, -23.35, "conus-pennaceus-1931.webp"),
     ("Conidae", "pennaceus", "Born, 1778", "Île Maurice, Grand Baie", "Boîte 2", "44 mm", "30", "20", "Trouvé en plongée", 57.58, -20.01, "CON02257.jpg"),
-    ("Conidae", "pennaceus behelokensis", "Lauer, 1989", "Madagascar, côte sud-ouest", "Vitrine 1", "49 mm", "60", "55", "", 44.0, -24.5, "Conus_pennaceus_behelokensis_1.jpg"),
+    ("Conidae", "pennaceus behelokensis", "Lauer, 1989", "Madagascar, côte sud-ouest", "", "49 mm", "60", "55", "", 44.0, -24.5, "Conus_pennaceus_behelokensis_1.jpg"),
     ("Cypraeidae", "mauritiana", "Linnaeus, 1758", "Île Maurice, Belle Mare", "Vitrine 2", "85 mm", "20", "12", "", 57.77, -20.19, "large.jpg"),
     ("Cypraeidae", "tigris", "Linnaeus, 1758", "Philippines, Cebu", "Vitrine 2", "90 mm", "15", "10", "Très beau spécimen", 123.9, 10.3, "Cypraea_tigris_01.JPG"),
-    ("Strombidae", "scorpius indomaris", "Abbott, 1961", "Sri Lanka, Trincomalee", "Boîte 1", "120 mm", "40", "35", "", 81.2, 8.6, "Lambis_scorpius_indomaris_01.JPG"),
+    ("Strombidae", "scorpius indomaris", "Abbott, 1961", "Sri Lanka, Trincomalee", "", "120 mm", "40", "35", "", 81.2, 8.6, "Lambis_scorpius_indomaris_01.JPG"),
 ]
 NEW_ENTRY = ("Conidae", "textile", "Linnaeus, 1758", "Philippines, Bohol", "Boîte 2", "70 mm", "35", "25", "", 124.1, 9.8, "unnamed.jpg")
 WIDTH, HEIGHT = 1360, 860
@@ -378,6 +378,11 @@ def main():
     top_id = stats["valuable"][0]["id"]
     popup = class_entry_popup.EntryPopup(w.db.get_entry(top_id), w.db.get_image(top_id), w)
     save(grab_dialog(app, popup), "21b_fiche_popup")
+    w.show_missing("Stockage")          # Fiches à compléter > Stockage
+    settle(app)
+    save(grab_window(app, w, [(rect_of(w.search_banner, w), 1), (rect_of(w.table, w), 2), (rect_of(w.btn_editer, w), 3)]),
+         "21c_completer")
+    w.clear_advanced_search()
 
     # ---- advanced search
     search = class_search.AdvancedSearchDialog(w.db.data, w.db.ids_with_image(), {}, w)

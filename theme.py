@@ -178,6 +178,7 @@ QLabel[role="cardTitle"] {{ font-size: 12pt; font-weight: 600; }}
 QLabel[role="fieldLabel"] {{ color: {MUTED}; font-size: 9pt; }}
 QLabel[role="eyebrow"] {{ color: {ACCENT}; font-size: 9pt; font-weight: 600; }}
 QLabel[role="title"] {{ font-size: 21pt; font-weight: 600; font-style: italic; }}
+QLabel[role="titleLong"] {{ font-size: 15pt; font-weight: 600; font-style: italic; }}
 QLabel[role="titleEmpty"] {{ font-size: 21pt; font-weight: 600; color: {DISABLED_TEXT}; }}
 QLabel[role="accentHint"] {{ color: {ACCENT}; font-size: 9pt; font-weight: 600; }}
 QLabel[role="chip"] {{
@@ -552,7 +553,8 @@ def apply_window_skin(w):
     title_row = QHBoxLayout()
     title_row.setSpacing(10)
     w.lbl_title = _label("", "title")
-    w.lbl_title.setWordWrap(True)
+    # one line only: a wrapped title squeezed the fields below (long names are shrunk/elided instead)
+    w.lbl_title.setMinimumWidth(1)      # natural width, but allowed to shrink (text is elided to fit)
     w.lbl_variant_hint = _label("", "muted")
     title_row.addWidget(w.lbl_title)
     title_row.addWidget(w.lbl_variant_hint, 0, Qt.AlignBottom)

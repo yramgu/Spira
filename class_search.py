@@ -55,6 +55,19 @@ FIELDS = [
 ]
 LABELS = {key: label for key, label, _, _ in FIELDS}
 CHOICES = ["Tous", "Avec", "Sans"]
+# Besides the fields above, criteria may hold {"missing": <text or number key>}: shells where
+# that information is empty (used by Statistiques > Fiches à compléter). It has no input
+# in the dialog. Photo and position use "photo" / "position": "Sans" instead.
+
+
+def is_missing(row, key):
+    """
+    True if the information `key` of a shell is not filled in (prices: no readable number)
+    """
+    kinds = {k: kind for k, _, kind, _ in FIELDS}
+    if kinds.get(key) == "number":
+        return as_number(row.get(key)) is None
+    return normalize(row.get(key)) == ""
 
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
 _RANGE = re.compile(rf"^{_NUMBER}\s*(?:-|à|a)\s*{_NUMBER}$")
@@ -148,6 +161,8 @@ def filter_mask(data, criteria, ids_with_image=()):
         elif key == "position":
             wanted = value == "Avec"
             tests.append(lambda row, w=wanted: geo.is_valid(row.get("lon"), row.get("lat")) == w)
+    if criteria.get("missing") in LABELS:
+        tests.append(lambda row, k=criteria["missing"]: is_missing(row, k))
     records = data.to_dict("records")
     return pd.Series([all(test(row) for test in tests) for row in records], index=data.index)
 
@@ -167,6 +182,9 @@ def describe(criteria):
             parts.append(f"{label} {value}")
         else:
             parts.append(f"{value.lower()} {label.lower()}")
+    missing = clean_criteria(criteria).get("missing")
+    if missing in LABELS:
+        parts.append(f"sans {LABELS[missing].lower()}")
     return " · ".join(parts)
 
 #--------------------------------------------------------------------------------------------

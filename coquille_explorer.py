@@ -140,8 +140,10 @@ class Window(QMainWindow, Ui_MainWindow):
         self.image_changed = False
         # field values when edit/create started, to detect unsaved changes
         self.edit_snapshot = None
-        # Outils > Recherche avancée criteria applied to the list ({} = none)
+        # Outils > Recherche avancée criteria applied to the list ({} = none), and where they
+        # come from: "search" (advanced search) or "completeness" (Statistiques > Fiches à compléter)
         self.advanced_criteria = {}
+        self.filter_origin = None
 
         # automatic backup of the db before anything touches it
         db_path = self.config.path + "/database/" + self.user_config["db"]
@@ -443,17 +445,47 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         Card title: family (eyebrow), species (title) and variant of the displayed shell
         """
+        self.lbl_title.setToolTip("")
         if data is not None:
             self.lbl_eyebrow.setText(self.as_text(data["Famille"]).upper())
-            self.lbl_title.setText(self.as_text(data["Espece"]))
-            self.lbl_title.setProperty("role", "title")
             self.lbl_variant_hint.setText(f"Variante {self.as_text(data['Variante'])}")
+            self.set_title(self.as_text(data["Espece"]))
         else:
+            self.title_full = None
             self.lbl_eyebrow.setText("")
             self.lbl_title.setText("Nouvelle entrée" if self.mode == "CREATE" else "Aucune sélection")
             self.lbl_title.setProperty("role", "titleEmpty")
             self.lbl_variant_hint.setText("")
-        theme.repolish(self.lbl_title)
+            theme.repolish(self.lbl_title)
+
+    def resizeEvent(self, event):
+        """
+        Re-fit the species name when the window size changes
+        """
+        super().resizeEvent(event)
+        if getattr(self, "title_full", None):
+            self.set_title(self.title_full)
+
+    def set_title(self, name):
+        """
+        Species name on one line: smaller font for a long name, "…" if still too long
+        """
+        self.title_full = name
+        if not self.groupBox_2.isVisible():         # not laid out yet: nothing to fit
+            self.lbl_title.setProperty("role", "title")
+            theme.repolish(self.lbl_title)
+            self.lbl_title.setText(name)
+            return
+        available = self.groupBox_2.width() - 48 - self.lbl_variant_hint.sizeHint().width() - self.badge.sizeHint().width() - 40
+        for role in ("title", "titleLong"):
+            self.lbl_title.setProperty("role", role)
+            theme.repolish(self.lbl_title)
+            metrics = self.lbl_title.fontMetrics()
+            if metrics.horizontalAdvance(name) <= available:
+                self.lbl_title.setText(name)
+                return
+        self.lbl_title.setText(metrics.elidedText(name, Qt.ElideRight, max(available, 60)))
+        self.lbl_title.setToolTip(name)
 
     def connect_callbacks(self):
         """
@@ -723,6 +755,10 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_est_price.setText(self.as_text(data["Prix_est"]))
         self.desc_real_price.setText(self.as_text(data["Prix_rel"]))
         self.desc_comment.setText(self.as_text(data["Commentaire"]))
+        # long values: show their beginning, not their end
+        for field in (self.desc_famille, self.desc_espece, self.desc_variante, self.desc_auteur,
+                      self.desc_stockage, self.desc_taille, self.desc_est_price, self.desc_real_price):
+            field.setCursorPosition(0)
 
         # remember which shell is displayed (db Id, never a row position)
         self.selected_coquille_index = int(data["Id"])
@@ -975,6 +1011,7 @@ class Window(QMainWindow, Ui_MainWindow):
         stats = class_stats.compute_stats(self.db.data.to_dict("records"), self.db.ids_with_image())
         self.stats_dialog = class_stats.StatsDialog(stats, self.config.path + "/ui/world_map.json", self)
         self.stats_dialog.family_selected.connect(self.show_family)
+        self.stats_dialog.missing_selected.connect(self.show_missing)
         self.stats_dialog.entry_selected.connect(lambda entry_id: self.open_entry_popup(entry_id, self.stats_dialog))
         self.pending_entry = None
         self.stats_dialog.exec_()
@@ -1013,6 +1050,7 @@ class Window(QMainWindow, Ui_MainWindow):
         Filter the collection on one family (from the statistics window)
         """
         self.advanced_criteria = {}
+        self.filter_origin = None
         self.search_espece.clear()
         self.search_famille.setText(famille)
         self.update_status(f"Collection filtrée sur la famille {famille}", temporary=True)
@@ -1024,6 +1062,7 @@ class Window(QMainWindow, Ui_MainWindow):
         if not self.confirm_leave_edit():
             return
         self.advanced_criteria = {}
+        self.filter_origin = None
         self.search_famille.clear()
         self.search_espece.clear()
         self.filter_db()
@@ -1043,27 +1082,66 @@ class Window(QMainWindow, Ui_MainWindow):
         self.search_dialog = dialog
         if dialog.exec_() != QtWidgets.QDialog.Accepted:
             return
-        self.advanced_criteria = dialog.criteria()
+        criteria = dialog.criteria()
+        if "missing" in self.advanced_criteria:          # "fiches à compléter" filter has no input: keep it
+            criteria["missing"] = self.advanced_criteria["missing"]
+        self.advanced_criteria = criteria
+        self.filter_origin = "search"
         self.filter_db()
         if self.advanced_criteria:
             self.update_status(f"Recherche avancée : {len(self.db.subset_data)} résultat(s)", temporary=True)
 
     def clear_advanced_search(self):
         self.advanced_criteria = {}
+        self.filter_origin = None
         self.filter_db()
-        self.update_status("Recherche avancée effacée", temporary=True)
+        self.update_status("Recherche effacée : toute la collection est affichée", temporary=True)
+
+    def show_missing(self, key):
+        """
+        Statistiques > Fiches à compléter: list the shells where `key` is not filled in,
+        so they can be completed one by one (each completed shell leaves the list)
+        """
+        if not self.confirm_leave_edit():
+            return
+        if key == "photo":
+            self.advanced_criteria = {"photo": "Sans"}
+        elif key == "position":
+            self.advanced_criteria = {"position": "Sans"}
+        else:
+            self.advanced_criteria = {"missing": key}
+        self.filter_origin = "completeness"
+        for search in (self.search_famille, self.search_espece):
+            search.blockSignals(True)
+            search.clear()
+            search.blockSignals(False)
+        self.filter_db()
+        count = len(self.db.subset_data)
+        if count:
+            self.table.selectRow(0)
+            self.table_clicked(0, 0)        # first shell ready for "Modifier"
+        self.update_status(f"{count} fiche{'s' if count > 1 else ''} à compléter", temporary=True)
 
     def update_search_banner(self):
         """
-        Banner in the collection card while an advanced search is active
+        Banner in the collection card while an advanced search (or a "fiches à compléter" list) is active
         """
         if not hasattr(self, "search_banner"):
             return
-        if self.advanced_criteria:
-            self.search_banner_text.setText(f"Recherche avancée : {class_search.describe(self.advanced_criteria)}")
-            self.search_banner.show()
-        else:
+        if not self.advanced_criteria:
             self.search_banner.hide()
+            return
+        description = class_search.describe(self.advanced_criteria)
+        if self.filter_origin == "completeness":
+            count = len(self.db.subset_data)
+            if count:
+                self.search_banner_text.setText(f"Fiches à compléter : {description} ({count}). "
+                                                f"Choisissez une fiche, puis cliquez sur Modifier.")
+            else:
+                self.search_banner_text.setText(f"Bravo ! Il n'y a plus de fiche {description}.")
+        else:
+            self.search_banner_text.setText(f"Recherche avancée : {description}")
+        self.search_banner.show()
 
     def list_is_filtered(self):
         return bool(self.advanced_criteria or self.search_famille.text() or self.search_espece.text())
@@ -1187,6 +1265,7 @@ class Window(QMainWindow, Ui_MainWindow):
         logger.info("Restored %s (current collection saved as %s)", dialog.chosen_path, safety)
         self.expire_undo()
         self.advanced_criteria = {}
+        self.filter_origin = None
         self.search_famille.clear()
         self.search_espece.clear()
         self.reload_db()
