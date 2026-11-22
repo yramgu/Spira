@@ -22,6 +22,7 @@ from PyQt5.QtCore import Qt, QUrl
 from PyQt5.QtGui import QPageSize, QTextDocument
 from PyQt5.QtPrintSupport import QPrinter, QPrintPreviewDialog
 
+import geo
 import theme
 from class_viewer import pixmap_from_bytes
 
@@ -89,11 +90,14 @@ def build_sheet(data, raw_image=None, map_image=None):
     if map_image is not None and not map_image.isNull():
         width = 260
         height = int(width * map_image.height() / map_image.width())
+        lon = data["lon"] if "lon" in data else None
+        lat = data["lat"] if "lat" in data else None
+        coords = f" · {geo.format_lonlat(float(lon), float(lat))}" if geo.is_valid(lon, lat) else ""
         details_html = (
             '<table width="100%" cellspacing="0" style="margin-top:12px;"><tr>'
             f'<td width="58%" style="vertical-align: top;">{details_html}</td>'
             '<td width="42%" style="vertical-align: top;">'
-            f'<p style="color:{theme.MUTED}; font-size:9pt; margin-top:5px; margin-bottom:6px;">LOCALISATION</p>'
+            f'<p style="color:{theme.MUTED}; font-size:9pt; margin-top:5px; margin-bottom:6px;">LOCALISATION{coords}</p>'
             f'<p style="margin:0;"><img src="{MAP_URL.toString()}" width="{width}" height="{height}"></p></td>'
             '</tr></table>')
 

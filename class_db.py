@@ -37,6 +37,7 @@ except ImportError:
     os._exit(0)
 
 from class_config import Config
+import geo
 
 #--------------------------------------------------------------------------------------------
 #
@@ -44,14 +45,17 @@ from class_config import Config
 
 # schema version written in the Version table once the db has been upgraded
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 2
+SCHEMA_MINOR = 3
 
 # columns of the Coquillages table that can be written from the GUI
 EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
-                    "Prix_est", "Prix_rel", "map_x", "map_y", "Commentaire", "Stockage"]
+                    "Prix_est", "Prix_rel", "lon", "lat", "Commentaire", "Stockage"]
 
 # columns added after schema 1.1: name -> SQL type (added with ALTER TABLE on open)
-ADDED_COLUMNS = {"Stockage": "TEXT"}
+#   lon / lat (schema 1.3): position in degrees, replacing the old map_x / map_y pixels
+#   (kept untouched in the table). They are NOT in CREATE_COQUILLAGES on purpose, so that
+#   adding them always runs the conversion from map_x / map_y.
+ADDED_COLUMNS = {"Stockage": "TEXT", "lon": "REAL", "lat": "REAL"}
 
 CREATE_COQUILLAGES = """
 CREATE TABLE "Coquillages" (
@@ -383,10 +387,26 @@ class Db():
                 for name, sql_type in missing.items():
                     logger.info("Adding column %s to Coquillages", name)
                     self.db.execute(f'ALTER TABLE "Coquillages" ADD COLUMN "{name}" {sql_type}')
+                if "lon" in missing:
+                    self._convert_legacy_positions()
                 self.db.execute("UPDATE Version SET Major = ?, Minor = ?", (SCHEMA_MAJOR, SCHEMA_MINOR))
         except sq.Error as error:
             logger.exception("Could not add columns %s", list(missing))
             raise DbError(f"Could not add columns {list(missing)}: {error}") from error
+
+    def _convert_legacy_positions(self):
+        """
+        Fill lon / lat from the pixel position on the old raster map (approximate, see geo.py)
+        """
+        rows = self.db.execute("SELECT Id, map_x, map_y FROM Coquillages").fetchall()
+        for entry_id, map_x, map_y in rows:
+            try:
+                position = geo.legacy_pixel_to_lonlat(float(map_x), float(map_y))
+            except (TypeError, ValueError):
+                position = None
+            if position is not None:
+                self.db.execute("UPDATE Coquillages SET lon = ?, lat = ? WHERE Id = ?", (position[0], position[1], entry_id))
+                logger.info("Id %s: map (%s, %s) -> lon %s, lat %s", entry_id, map_x, map_y, *position)
 
     def upgrade_db(self):
         """

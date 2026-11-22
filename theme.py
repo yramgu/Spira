@@ -64,7 +64,11 @@ STATUS_OK       = "#12B76A"
 STATUS_EDIT     = "#DC6803"
 
 PHOTO_BG        = "#0B1414"     # behind the shell photo
-MAP_BG          = SURFACE
+MAP_OCEAN       = "#D6EAF5"
+MAP_LAND        = "#E9E4D6"     # warm sand
+MAP_BORDER      = "#FFFFFF"     # country borders
+MAP_LABEL       = "#55635F"     # continent names (5.0:1 on land)
+MAP_OCEAN_LABEL = "#3F6C88"     # ocean names, italic (4.7:1 on ocean)
 
 FONT_FAMILY     = "Segoe UI"
 FONT_SIZE       = 10.5   # 14 px, as in the mockup

@@ -43,6 +43,8 @@ COLLECTION_COLUMNS = [
     ("Prix estimé", "Prix_est",    12, "number"),
     ("Prix acheté", "Prix_rel",    12, "number"),
     ("Commentaire", "Commentaire", 40, "wrap"),
+    ("Latitude",    "lat",         10, "number"),
+    ("Longitude",   "lon",         10, "number"),
 ]
 
 HEADER_FILL = "F8EDE6"      # theme.ACCENT_TINT

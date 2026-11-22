@@ -55,6 +55,7 @@ from class_config       import Config
 from class_viewer       import PhotoViewer
 import class_print
 import class_export
+import geo
 import theme
 
 
@@ -154,9 +155,11 @@ class Window(QMainWindow, Ui_MainWindow):
         self.update_table(self.db.data)
 
         # Instanciate map
-        self.map = MapPlot(self.plt_map, background=theme.MAP_BG, marker_color=theme.ACCENT)
+        self.map = MapPlot(self.plt_map, self.config.path + "/ui/world_map.json",
+                           ocean=theme.MAP_OCEAN, land=theme.MAP_LAND, border=theme.MAP_BORDER,
+                           marker_color=theme.ACCENT, label_color=theme.MAP_LABEL,
+                           ocean_label_color=theme.MAP_OCEAN_LABEL)
         self.map.position_changed = self.update_map_hint
-        self.map.load_image(raw_image=self.db.get_map())
 
         # Instanciate image
         self.image = ImagePlot(self.plt_image, background=theme.PHOTO_BG)
@@ -328,7 +331,7 @@ class Window(QMainWindow, Ui_MainWindow):
             self.lbl_footer_hint.setText("Cliquez sur Modifier pour éditer.")
         else:
             self.lbl_footer_hint.setText("Sélectionnez un coquillage dans la collection.")
-        self.update_map_hint(self.map.posx, self.map.posy)
+        self.update_map_hint(self.map.lon, self.map.lat)
         self.update_photo_placeholder()
         self.update_status()
 
@@ -343,7 +346,7 @@ class Window(QMainWindow, Ui_MainWindow):
         return (self.desc_famille.text(), self.desc_espece.text(), self.desc_auteur.text(),
                 self.desc_localite.toPlainText(), self.desc_stockage.text(), self.desc_taille.text(),
                 self.desc_est_price.text(), self.desc_real_price.text(), self.desc_comment.toPlainText(),
-                self.map.posx, self.map.posy)
+                self.map.lon, self.map.lat)
 
     def has_unsaved_changes(self):
         """
@@ -398,15 +401,15 @@ class Window(QMainWindow, Ui_MainWindow):
                 self.status_text.setText(f"Prêt · {len(self.db.data)} coquillages dans la base")
         theme.repolish(self.status_dot)
 
-    def update_map_hint(self, x, y):
+    def update_map_hint(self, lon, lat):
         """
         Coordinates shown above the map (called by MapPlot when the position changes)
         """
         if not hasattr(self, "lbl_map_hint"):
             return
         editing = self.mode in ("EDIT", "CREATE")
-        if self.map.has_position(x, y):
-            coords = f"x {int(x)} · y {int(y)}"
+        if self.map.has_position(lon, lat):
+            coords = geo.format_lonlat(lon, lat)
             self.lbl_map_hint.setText(f"Cliquez pour déplacer · {coords}" if editing else coords)
         else:
             self.lbl_map_hint.setText("Cliquez sur la carte pour placer" if editing else "Position non définie")
@@ -677,15 +680,15 @@ class Window(QMainWindow, Ui_MainWindow):
         return str(value)
 
     @staticmethod
-    def as_float(value):
+    def as_coord(value):
         """
-        Convert a db coordinate to float (NULL/NaN/garbage -> 0)
+        Convert a db coordinate to float (NULL/NaN/garbage -> None = not set)
         """
         try:
             value = float(value)
         except (TypeError, ValueError):
-            return 0.0
-        return 0.0 if value != value else value
+            return None
+        return None if value != value else value
 
     def fill_decription_from_table(self, data):
         """
@@ -712,7 +715,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.image_changed = False
 
         # Update position
-        self.map.update_position(x=self.as_float(data["map_x"]), y=self.as_float(data["map_y"]))
+        self.map.update_position(lon=self.as_coord(data["lon"]), lat=self.as_coord(data["lat"]))
         self.update_description_header(data)
 
     def show_entry(self, entry_id):
@@ -783,8 +786,8 @@ class Window(QMainWindow, Ui_MainWindow):
             "Commentaire": self.desc_comment.toPlainText(),
             "Prix_est"  : self.desc_est_price.text(),
             "Prix_rel"  : self.desc_real_price.text(),
-            "map_x"     : self.map.posx,
-            "map_y"     : self.map.posy
+            "lon"       : self.map.lon,
+            "lat"       : self.map.lat
         }
 
         # validation
@@ -839,7 +842,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_taille.clear()
         self.image.clear_image()
         self.image_changed = False
-        self.map.update_position(0,0)
+        self.map.update_position(None, None)
         self.update_description_header(None)
 
     #--------------------------------------------------
@@ -885,14 +888,11 @@ class Window(QMainWindow, Ui_MainWindow):
         if self.mode in ("EDIT", "CREATE") and event[0].button() == Qt.LeftButton:
             # get cursor position
             pos = event[0].scenePos()
-            mouse_point = self.plt_map.mapToView(pos)
-            x, y = int(mouse_point.x()), int(mouse_point.y())
-            # boundary check
-            if 0 <= x <= self.map.image_size_x and 0 <= y <= self.map.image_size_y:
-                self.map.update_position(x=x, y=y)
-                logger.info("setting position to (%s, %s)", x, y)
-        else:
-            pass
+            mouse_point = self.plt_map.getViewBox().mapSceneToView(pos)
+            position = self.map.view_to_lonlat(mouse_point.x(), mouse_point.y())
+            if position is not None:
+                self.map.update_position(*position)
+                logger.info("setting position to lon %s, lat %s", *position)
 
     #--------------------------------------------------
     #             backup db
@@ -938,7 +938,7 @@ class Window(QMainWindow, Ui_MainWindow):
         if data is None:
             return
         map_image = None
-        if self.map.has_position(self.map.posx, self.map.posy):
+        if self.map.has_position(self.map.lon, self.map.lat):
             # capture the map as displayed (with the pin) at 2x resolution for a sharper print
             size = self.plt_map.viewport().size()
             pixmap = QtGui.QPixmap(size * 2)
