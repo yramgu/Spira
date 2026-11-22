@@ -78,22 +78,28 @@ class ImagePlot():
         clear the assembly
         """
         if self.image is not None:
-            self.image.clear()
-            self.raw_image = None
+            self.plot.removeItem(self.image)
+            self.image = None
+        self.raw_image = None
 
     def load_image(self, raw_image):
         """
-        Load the map
+        Load the shellfish image. Returns True if the image could be displayed.
         """
         self.clear_image()
-        self.raw_image = raw_image
+        if raw_image is None:
+            logger.warning("No image to display")
+            return False
         logger.info("Opening image")
         try:
-            img_pil     = Image.open(io.BytesIO(self.raw_image))
+            img_pil     = Image.open(io.BytesIO(raw_image))
             self.image  = pg.ImageItem(np.rot90(np.asarray(img_pil), 3))
             self.plot.addItem(self.image)
-        except UnidentifiedImageError:
+        except (UnidentifiedImageError, OSError, TypeError, ValueError):
             logger.exception("Cannot open image:")
+            return False
+        self.raw_image = raw_image
+        return True
 
 
 

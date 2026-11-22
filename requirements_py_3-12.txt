@@ -1,0 +1,7 @@
+# Verified with Python 3.12 (conda env venv-shellfish)
+numpy==2.5.5
+pandas==3.1.1
+pillow==13.0.0
+PyQt5==5.15.11
+pyqtgraph==0.14.0
+scipy==1.18.1

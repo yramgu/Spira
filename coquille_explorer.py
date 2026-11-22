@@ -32,7 +32,7 @@ try:
     from PyQt5.QtWidgets import (
         QApplication, QMainWindow, QMessageBox, QTableWidgetItem
     )
-    from PyQt5.QtCore import  QTimer, QEventLoop
+    from PyQt5.QtCore import  QTimer, QEventLoop, Qt
     from ui.ui_coquillages import Ui_MainWindow
 except ImportError:
     logger.exception("pyQT5 import failed. Version 5.15.9 verified to work")
@@ -45,7 +45,7 @@ except ImportError:
     os._exit(0)
 
 # classes
-from class_db           import Db
+from class_db           import Db, DbError
 from class_map          import MapPlot
 from class_image        import ImagePlot
 from testClass          import testClass
@@ -107,9 +107,19 @@ class Window(QMainWindow, Ui_MainWindow):
         # mode VIEW, EDIT or CREATE
         self.mode = "VIEW"
 
-        # Instanciate DB
+        # flags and variable
+        #   selected_coquille_index is the db Id of the displayed shell (None if none)
+        self.coquille_selected = False
+        self.selected_coquille_index = None
+        self.image_changed = False
+
+        # Instanciate DB (upgrades the schema on first run with this version)
         self.db  = Db()
-        self.db.open_db(self.config.path + "/database/" + self.user_config["db"])
+        try:
+            self.db.open_db(self.config.path + "/database/" + self.user_config["db"])
+        except DbError as error:
+            self.display_error(str(error))
+            os._exit(0)
         self.db.get_data()
         self.update_db_summary()
         self.update_table(self.db.data)
@@ -129,10 +139,6 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # enable callback
         self.connect_callbacks()
-
-        # flags and variable
-        self.coquille_selected = False
-        self.selected_coquille_index = 0
 
     #--------------------------------------------------
     #               GENERAL FUNCTIONS
@@ -201,16 +207,18 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         Display a warning popup window
         """
-        if self.coquille_selected:
+        if self.coquille_selected and self.mode == "VIEW":
             msg = QMessageBox()
             msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
-            msg.buttonClicked.connect(self.delete_entry)
+            msg.setDefaultButton(QMessageBox.Cancel)
             msg.setIcon(QMessageBox.Warning)
             msg.setText("Are you sure you want to delete this entry? Deleting is irreversible!")
             msg.setWindowTitle("Warning")
-            msg.exec_()
-        else:
-            pass
+            # compare the standard button, not its (locale dependent) text
+            if msg.exec_() == QMessageBox.Ok:
+                self.delete_entry()
+            else:
+                logger.info("Cancel delete request for entry with Id %s", self.selected_coquille_index)
 
     def sleep_ms(self, delay):
         """
@@ -332,11 +340,18 @@ class Window(QMainWindow, Ui_MainWindow):
         numcols = 3
         self.table.setRowCount(numrows)
         self.table.setColumnCount(numcols)
-        for index, row in data.iterrows():
-            #print(row)
-            self.table.setItem(index, 0, QTableWidgetItem(str(row["Famille"])))
-            self.table.setItem(index, 1, QTableWidgetItem(str(row["Espece"])))
-            self.table.setItem(index, 2, QTableWidgetItem(str(row["Variante"])))
+        for index, (_, row) in enumerate(data.iterrows()):
+            entry_id = int(row["Id"])
+            famille  = QTableWidgetItem(str(row["Famille"]))
+            espece   = QTableWidgetItem(str(row["Espece"]))
+            variante = QTableWidgetItem()
+            variante.setData(Qt.DisplayRole, int(row["Variante"]))   # numeric sort (2 < 10)
+            # store the db Id in every cell so a click never depends on the displayed text
+            for item in (famille, espece, variante):
+                item.setData(Qt.UserRole, entry_id)
+            self.table.setItem(index, 0, famille)
+            self.table.setItem(index, 1, espece)
+            self.table.setItem(index, 2, variante)
         self.table.setSortingEnabled(True)
         self.lbl_search_results.setText(str(len(data)))
 
@@ -359,69 +374,124 @@ class Window(QMainWindow, Ui_MainWindow):
         self.lock_gui()
         self.mode = "VIEW"
 
-        self.coquille_selected = True
-        famille  = self.table.item(row, 0).text()
-        espece   = self.table.item(row, 1).text()
-        variante = self.table.item(row, 2).text()
+        item = self.table.item(row, 0)
+        if item is None or item.data(Qt.UserRole) is None:
+            return
+        entry_id   = int(item.data(Qt.UserRole))
+        coquillage = self.db.get_entry(entry_id)
+        if coquillage is None:
+            logger.error("No entry with Id %s", entry_id)
+            self.clear_selection()
+            return
 
-        if len(self.db.data) >1:
-            coquillage = self.db.data[(self.db.data["Famille"]==famille)
-                                    &
-                                    (self.db.data["Espece"]==espece)
-                                    &
-                                    (self.db.data["Variante"]==variante)]
-        else:
-            coquillage = self.db.data
-
-        logger.info("Displaying item: Famille: %s, Espece: %s, Variante: %s at index %s", famille, espece, variante, coquillage["Id"].values[0])
+        logger.info("Displaying item: Famille: %s, Espece: %s, Variante: %s, Id %s",
+                    coquillage["Famille"], coquillage["Espece"], coquillage["Variante"], entry_id)
         self.fill_decription_from_table(coquillage)
 
-    def delete_entry(self, source):
+    def clear_selection(self):
         """
-        delete a db entry
+        Nothing selected anymore: empty the description so it cannot be edited/deleted
         """
-        if self.coquille_selected and source.text()=="OK":
-            logger.info("Deleting entry at index %s", self.selected_coquille_index)
-            # backup the db
-            logger.info("Backing up db")
-            self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
-                              target = self.config.path + "/database/" + self.user_config["db"] + ".backup")
-            # delete
-            self.db.delete_entry(idx=self.selected_coquille_index)
-            # reload db
-            self.db.get_data()
-            self.update_table(self.db.data)
-            self.update_db_summary()
-            self.filter_db()
-        else:
-            logger.info("Cancel delete request for entry at index %s", self.selected_coquille_index)
+        self.coquille_selected = False
+        self.selected_coquille_index = None
+        self.mode = "VIEW"
+        self.clear_fields()
+        self.lock_gui()
+        self.table.clearSelection()
+
+    def reload_db(self):
+        """
+        Reload data from the db and refresh the table (keeping the search filter)
+        """
+        self.db.get_data()
+        self.update_db_summary()
+        self.filter_db()
+
+    def delete_entry(self):
+        """
+        delete the selected db entry
+        """
+        if not self.coquille_selected or self.selected_coquille_index is None:
+            return
+        logger.info("Deleting entry with Id %s", self.selected_coquille_index)
+        # backup the db
+        logger.info("Backing up db")
+        self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
+                          target = self.config.path + "/database/" + self.user_config["db"] + ".backup")
+        try:
+            self.db.delete_entry(self.selected_coquille_index)
+        except DbError as error:
+            self.display_error(str(error))
+            return
+        finally:
+            self.reload_db()
+        # the deleted shell must not stay selected
+        self.clear_selection()
 
     #--------------------------------------------------
     #              Description
     #--------------------------------------------------
 
+    @staticmethod
+    def as_text(value):
+        """
+        Convert a db value to text for a Qt field (NULL/NaN -> "")
+        """
+        if value is None:
+            return ""
+        try:
+            if value != value:  # NaN
+                return ""
+        except TypeError:
+            pass
+        return str(value)
+
+    @staticmethod
+    def as_float(value):
+        """
+        Convert a db coordinate to float (NULL/NaN/garbage -> 0)
+        """
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        return 0.0 if value != value else value
+
     def fill_decription_from_table(self, data):
         """
-        Fill the description fields from table selection
+        Fill the description fields from a db row (pandas Series) and select it
         """
         # fill fields
-        self.desc_famille.setText(data["Famille"].values[0])
-        self.desc_espece.setText(data["Espece"].values[0])
-        self.desc_variante.setText(str(data["Variante"].values[0]))
-        self.desc_famille.setText(data["Famille"].values[0])
-        self.desc_auteur.setText(data["Auteur"].values[0])
-        self.desc_localite.setText(data["Localite"].values[0])
-        self.desc_taille.setText(data["Taille"].values[0])
-        self.desc_est_price.setText(data["Prix_est"].values[0])
-        self.desc_real_price.setText(data["Prix_rel"].values[0])
-        self.desc_comment.setText(data["Commentaire"].values[0])
+        self.desc_famille.setText(self.as_text(data["Famille"]))
+        self.desc_espece.setText(self.as_text(data["Espece"]))
+        self.desc_variante.setText(self.as_text(data["Variante"]))
+        self.desc_auteur.setText(self.as_text(data["Auteur"]))
+        self.desc_localite.setText(self.as_text(data["Localite"]))
+        self.desc_taille.setText(self.as_text(data["Taille"]))
+        self.desc_est_price.setText(self.as_text(data["Prix_est"]))
+        self.desc_real_price.setText(self.as_text(data["Prix_rel"]))
+        self.desc_comment.setText(self.as_text(data["Commentaire"]))
+
+        # remember which shell is displayed (db Id, never a row position)
+        self.selected_coquille_index = int(data["Id"])
+        self.coquille_selected = True
 
         # load image
-        self.selected_coquille_index = data["Id"].values[0]
         self.image.load_image(self.db.get_image(self.selected_coquille_index))
+        self.image_changed = False
 
         # Update position
-        self.map.update_position(x=data["map_x"].values[0], y=data["map_y"].values[0])
+        self.map.update_position(x=self.as_float(data["map_x"]), y=self.as_float(data["map_y"]))
+
+    def show_entry(self, entry_id):
+        """
+        Display the shell with the given db Id
+        """
+        coquillage = self.db.get_entry(entry_id)
+        if coquillage is None:
+            self.clear_selection()
+        else:
+            self.fill_decription_from_table(coquillage)
 
     def edit_entry(self):
         """
@@ -430,13 +500,18 @@ class Window(QMainWindow, Ui_MainWindow):
         sender = self.sender()
         name = str(sender.objectName())
 
-        if self.coquille_selected and name=="btn_editer":
+        # Edit only applies to the displayed shell, never in the middle of a creation
+        if name == "btn_editer" and self.coquille_selected and self.mode == "VIEW":
             self.mode = "EDIT"
             self.unlock_gui()
-            logger.info("Entering mode %s", self.mode)
+            logger.info("Entering mode %s for Id %s", self.mode, self.selected_coquille_index)
 
         if name == "btn_new_entry":
             self.mode = "CREATE"
+            # the previously displayed shell is no longer the target of Edit/Delete
+            self.coquille_selected = False
+            self.selected_coquille_index = None
+            self.table.clearSelection()
             self.unlock_gui()
             self.clear_fields()
             logger.info("Entering mode %s", self.mode)
@@ -446,39 +521,60 @@ class Window(QMainWindow, Ui_MainWindow):
             self.lock_gui()
 
         if name == "btn_save":
-            # save data
-            data = {
-                "Famille"   : self.desc_famille.text(),
-                "Espece"    : self.desc_espece.text(),
-                "Id"        : self.selected_coquille_index,
-                "Auteur"    : self.desc_auteur.text(),
-                "Variante"  : self.desc_variante.text(),
-                "Localite"  : self.desc_localite.toPlainText(),
-                "Taille"    : self.desc_taille.text(),
-                "Commentaire": self.desc_comment.toPlainText(),
-                "Prix_est"  : self.desc_est_price.text(),
-                "Prix_rel"  : self.desc_real_price.text(),
-                "map_x"     : self.map.posx,
-                "map_y"     : self.map.posy
-            }
+            self.save_entry()
 
+    def save_entry(self):
+        """
+        Save the description fields (EDIT or CREATE mode)
+        """
+        data = {
+            "Famille"   : self.desc_famille.text().strip(),
+            "Espece"    : self.desc_espece.text().strip(),
+            "Id"        : self.selected_coquille_index,
+            "Auteur"    : self.desc_auteur.text(),
+            "Localite"  : self.desc_localite.toPlainText(),
+            "Taille"    : self.desc_taille.text(),
+            "Commentaire": self.desc_comment.toPlainText(),
+            "Prix_est"  : self.desc_est_price.text(),
+            "Prix_rel"  : self.desc_real_price.text(),
+            "map_x"     : self.map.posx,
+            "map_y"     : self.map.posy
+        }
+
+        # validation
+        if data["Famille"] == "" or data["Espece"] == "":
+            self.display_warning("Famille and Espece are mandatory")
+            return
+        if self.mode == "CREATE" and self.image.raw_image is None:
+            self.display_warning("Please add an image (click on the image area)")
+            return
+        if self.mode == "EDIT" and self.selected_coquille_index is None:
+            self.display_error("No entry selected")
+            return
+
+        try:
             if self.mode == "EDIT":
-                logger.info("Saving modified entry")
-                self.db.update_coquillage(data)
+                logger.info("Saving modified entry Id %s", self.selected_coquille_index)
+                image = self.image.raw_image if self.image_changed else None
+                self.db.update_coquillage(data, image=image)
+                saved_id = self.selected_coquille_index
             elif self.mode == "CREATE":
                 logger.info("Saving new entry")
-                self.db.add_entry(data, self.image.raw_image)
+                saved_id = self.db.add_entry(data, self.image.raw_image)
+            else:
+                return
+        except DbError as error:
+            # nothing was written: stay in edit mode so the user can retry
+            self.display_error(str(error))
+            return
 
-            # lock gui
-            self.display_info("Entry Saved")
-            self.mode = "VIEW"
-            self.lock_gui()
+        self.mode = "VIEW"
+        self.lock_gui()
 
-            # reload db
-            self.db.get_data()
-            self.update_table(self.db.data)
-            self.update_db_summary()
-            self.filter_db()
+        # reload db and display the saved shell (variant may have changed)
+        self.reload_db()
+        self.show_entry(saved_id)
+        self.display_info("Entry Saved")
 
     def clear_fields(self):
         """
@@ -494,6 +590,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_est_price.clear()
         self.desc_taille.clear()
         self.image.clear_image()
+        self.image_changed = False
         self.map.update_position(0,0)
 
     #--------------------------------------------------
@@ -504,7 +601,7 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         image clicked
         """
-        if self.mode=="EDIT" or self.mode=="CREATE" and int(event[0].button())==1:
+        if self.mode in ("EDIT", "CREATE") and event[0].button() == Qt.LeftButton:
             # open dialog
             filename = QtWidgets.QFileDialog.getOpenFileName(self,
                                                              'Open File',
@@ -513,8 +610,11 @@ class Window(QMainWindow, Ui_MainWindow):
             if filename != "":
                 logger.info("Opening Image %s", filename)
                 with open(filename, 'rb') as f:
-                    f = f.read()
-                self.image.load_image(f)
+                    raw_image = f.read()
+                if self.image.load_image(raw_image):
+                    self.image_changed = True
+                else:
+                    self.display_error(f"Cannot open image {filename}")
         else:
             pass
 
@@ -522,7 +622,7 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         map clicked
         """
-        if self.mode=="EDIT" or self.mode=="CREATE" and int(event[0].button())==1:
+        if self.mode in ("EDIT", "CREATE") and event[0].button() == Qt.LeftButton:
             # get cursor position
             pos = event[0].scenePos()
             mouse_point = self.plt_map.mapToView(pos)

@@ -8,6 +8,14 @@
 # Created:     14/08/2024
 # Copyright:   (c) Yannish Ramgulam 2024
 # Licence:     <your licence>
+
+Data model (schema version 1.1):
+    Coquillages.Id is an INTEGER PRIMARY KEY: it is assigned by SQLite on insert
+    and NEVER changes afterwards (no renumbering on delete).
+    Images.Id references Coquillages.Id with ON DELETE CASCADE, so a shell and
+    its image are always created/deleted together.
+    Every add/edit/delete runs in a single transaction: either everything is
+    written or nothing is.
 """
 
 #!usr/bin/env python
@@ -22,15 +30,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 try:
-    import numpy as np
-except ImportError:
-    logger.exception("Numpy import failed. Version 1.23.3 verified to work")
-    os._exit(0)
-
-try:
     import pandas as pd
 except ImportError:
-    logger.exception("Pandas import failed. Version 1.4.4 verified to work")
+    logger.exception("Pandas import failed. Version 3.1.1 verified to work")
     os._exit(0)
 
 from class_config import Config
@@ -39,27 +41,68 @@ from class_config import Config
 #
 #--------------------------------------------------------------------------------------------
 
+# schema version written in the Version table once the db has been upgraded
+SCHEMA_MAJOR = 1
+SCHEMA_MINOR = 1
+
+# columns of the Coquillages table that can be written from the GUI
+EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
+                    "Prix_est", "Prix_rel", "map_x", "map_y", "Commentaire"]
+
+CREATE_COQUILLAGES = """
+CREATE TABLE "Coquillages" (
+    "Id"          INTEGER PRIMARY KEY,
+    "Famille"     TEXT NOT NULL,
+    "Espece"      TEXT NOT NULL,
+    "Variante"    INTEGER NOT NULL,
+    "Auteur"      TEXT,
+    "Localite"    TEXT,
+    "Taille"      TEXT,
+    "Prix_est"    TEXT,
+    "Prix_rel"    TEXT,
+    "map_x"       REAL,
+    "map_y"       REAL,
+    "Commentaire" TEXT
+)"""
+
+CREATE_IMAGES = """
+CREATE TABLE "Images" (
+    "Id"    INTEGER PRIMARY KEY REFERENCES "Coquillages"("Id") ON DELETE CASCADE,
+    "Image" BLOB
+)"""
+
+
+class DbError(Exception):
+    """
+    Raised when a db operation fails. Nothing has been written when it is raised.
+    """
+
+
 class Db():
     """
     db handling
     """
     def __init__(self):
         self.db          = None
+        self.path        = None
         self.summary     = pd.DataFrame()
         self.version     = pd.DataFrame()
         self.data        = pd.DataFrame()
-        self.index       = 0
         self.subset_data = self.data
         self.config      = Config()
 
     def open_db(self, path):
         """
-        open the db
+        open the db, and upgrade its schema if needed
         """
         if os.path.exists(path):
             # open db
             logger.info("Opening database %s", path)
+            self.path = path
             self.db = sq.connect(path)
+            self.db.execute("PRAGMA foreign_keys = ON")
+            if self.needs_upgrade():
+                self.upgrade_db()
         else:
             logger.error("Cannot find database %s", path)
             os._exit(0)
@@ -74,177 +117,174 @@ class Db():
         self.data    = pd.read_sql_query("SELECT * from Coquillages", self.db)
         self.data    = self.data.sort_values(by=["Famille", "Espece", "Variante"]).reset_index(drop=True) # sort in alphabetical order
 
+    def get_entry(self, entry_id):
+        """
+        Return the row (pandas Series) of the shell with the given Id, or None
+        """
+        rows = self.data[self.data["Id"] == entry_id]
+        if len(rows) == 0:
+            return None
+        return rows.iloc[0]
+
     def get_map(self):
         """
         Get the map image
         """
-        mcu = self.db.cursor()
-        world_map = mcu.execute("SELECT map FROM Map").fetchall()[0][0]
-        return world_map
+        row = self.db.execute("SELECT map FROM Map").fetchone()
+        return row[0] if row is not None else None
 
-    def get_image(self, index):
+    def get_image(self, entry_id):
         """
-        Get a shellfish image at a certain index
+        Get the image of the shell with the given Id, or None if it has none
         """
-        mcu = self.db.cursor()
-        shellfish_image = mcu.execute(f"SELECT Image FROM Images WHERE Id={index}").fetchall()[0][0]
-        return shellfish_image
+        row = self.db.execute("SELECT Image FROM Images WHERE Id = ?", (int(entry_id),)).fetchone()
+        return row[0] if row is not None else None
 
-    def update_coquillage(self, data):
+    #--------------------------------------------------
+    #               variant handling
+    #--------------------------------------------------
+
+    @staticmethod
+    def _group_key(famille, espece):
         """
-        Update a coquillage in the DB
+        Family/species comparison is case-insensitive and ignores surrounding spaces
         """
-        # update data
-        index = data["Id"]
-        logger.info("Updating entry at Index %s", index)
-        for key in data:
-            if key != "Id":
-                self.sql_update_entry(table_name="Coquillages",
-                                column_to_update=key,
-                                new_value=data[key],
-                                condition_column="Id",
-                                condition_value=index)
+        return famille.strip().upper(), espece.strip().upper()
 
-        # update timestamp
-        self.update_timestamp()
-
-    def sql_update_entry(self, table_name, column_to_update, new_value, condition_column=None, condition_value=None):
+    def _next_variant(self, cursor, famille, espece, exclude_id=None):
         """
-        Update an entry if it was modified
+        Next free variant number in a family/species group
         """
-        cursor = self.db.cursor()
+        key = self._group_key(famille, espece)
+        query = """SELECT MAX(Variante) FROM Coquillages
+                   WHERE UPPER(TRIM(Famille)) = ? AND UPPER(TRIM(Espece)) = ?"""
+        params = list(key)
+        if exclude_id is not None:
+            query += " AND Id != ?"
+            params.append(int(exclude_id))
+        current_max = cursor.execute(query, params).fetchone()[0]
+        return 1 if current_max is None else int(current_max) + 1
 
-        # Prepare the UPDATE statement
-        if condition_column is not None and condition_value is not None:
-            sql_update_query = f"""
-            UPDATE {table_name}
-            SET {column_to_update} = \"{new_value}\"
-            WHERE {condition_column} = {condition_value}"""
-        else:
-            sql_update_query = f"""
-            UPDATE {table_name}
-            SET {column_to_update} = \"{new_value}\""""
-
-        try:
-            # Execute the UPDATE statement with parameter substitution
-            logger.info("Executing: %s", sql_update_query)
-            cursor.execute(sql_update_query)
-            # Commit the changes to the database
-            self.db.commit()
-            logger.info("Record updated successfully in table %s column %s", table_name, column_to_update)
-
-        except sq.Error as error:
-            logger.error("Error while updating entry: %s", error)
-
-    def sql_delete(self, table_name, id):
+    def _renumber_variants(self, cursor, famille, espece):
         """
-        SQL delete command
+        Make the variants of a family/species group contiguous (1..n), keeping their order
         """
-        cursor = self.db.cursor()
+        key = self._group_key(famille, espece)
+        ids = [row[0] for row in cursor.execute(
+            """SELECT Id FROM Coquillages
+               WHERE UPPER(TRIM(Famille)) = ? AND UPPER(TRIM(Espece)) = ?
+               ORDER BY CAST(Variante AS INTEGER), Id""", key).fetchall()]
+        for variant, entry_id in enumerate(ids, start=1):
+            cursor.execute("UPDATE Coquillages SET Variante = ? WHERE Id = ?", (variant, entry_id))
 
-        sql_delete_query = f"""
-        DELETE FROM {table_name}
-        WHERE id = {id}"""
+    #--------------------------------------------------
+    #               add / update / delete
+    #--------------------------------------------------
 
-        try:
-            cursor.execute(sql_delete_query)
-            self.db.commit()
-            logger.info("Successfully deleted line %s in table %s", id, table_name)
-        except sq.Error as error:
-            logger.error("Error while deleting: %s", error)
+    @staticmethod
+    def _clean(data):
+        """
+        Keep only the writable columns, strip family/species
+        """
+        values = {key: data.get(key) for key in EDITABLE_COLUMNS}
+        values["Famille"] = (values["Famille"] or "").strip()
+        values["Espece"]  = (values["Espece"] or "").strip()
+        if values["Famille"] == "" or values["Espece"] == "":
+            raise DbError("Famille and Espece cannot be empty")
+        return values
 
     def add_entry(self, data, image):
         """
-        Add a new coquillage to the db
+        Add a new coquillage (and its image) to the db.
+        Returns the Id of the new entry.
         """
-        # check if we need to add a variant
-        subset = self.data[(self.data["Famille"].str.upper()==data["Famille"].upper())
-                            &
-                            (self.data["Espece"].str.upper()==data["Espece"].upper())]
-        #if len(subset) > 0:
-            # we already have a variant, increase Variant index
-        data["Variante"] = len(subset)+1
-
-        # define ID
-        data["Id"] = len(self.data)
-
-        # create dataframes
-        df = pd.DataFrame(columns=["Id", "Famille", "Espece", "Variante", "Auteur", "Localite",
-                                   "Taille", "Prix_est", "Prix_rel", "map_x", "map_y", "Commentaire"],
-                          data=[[data["Id"], data["Famille"], data["Espece"], data["Variante"], data["Auteur"],
-                                 data["Localite"], data["Taille"], data["Prix_est"], data["Prix_rel"],
-                                 data["map_x"], data["map_y"], data["Commentaire"]]])
-        df_image = pd.DataFrame(columns=["Id", "Image"],
-                                data=[[data["Id"], image]])
-        # write in db
+        values = self._clean(data)
         try:
-            df.to_sql("Coquillages", self.db, if_exists="append", index=False)
-            df_image.to_sql("Images", self.db, if_exists="append", index=False)
+            with self.db:   # single transaction: commit on success, rollback on error
+                cursor = self.db.cursor()
+                values["Variante"] = self._next_variant(cursor, values["Famille"], values["Espece"])
+                columns = list(values.keys())
+                cursor.execute(
+                    f"INSERT INTO Coquillages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
+                    [values[c] for c in columns])
+                new_id = cursor.lastrowid
+                cursor.execute("INSERT INTO Images (Id, Image) VALUES (?, ?)", (new_id, image))
+                self._update_timestamp(cursor)
         except sq.Error as error:
-            logger.exception("Error occured: %s", error)
+            logger.exception("Error while adding entry")
+            raise DbError(f"Could not add entry: {error}") from error
 
-        # update time
-        self.update_timestamp()
+        logger.info("Added entry Famille: %s - Espece: %s - Variante: %s - Id: %s",
+                    values["Famille"], values["Espece"], values["Variante"], new_id)
+        return new_id
 
-        logger.info("Added entry Famille: %s - Espece: %s - Index: %s", data["Famille"], data["Espece"], data["Id"])
-
-    def update_timestamp(self):
+    def update_coquillage(self, data, image=None):
         """
-        Update db timestamp
+        Update a coquillage in the DB.
+        If the family/species changes, the entry gets the next variant of its new group
+        and the variants of its old group are renumbered.
+        If image is not None, the image is replaced too.
         """
-        # update timestamp
+        entry_id = int(data["Id"])
+        values = self._clean(data)
+        logger.info("Updating entry with Id %s", entry_id)
+        try:
+            with self.db:
+                cursor = self.db.cursor()
+                row = cursor.execute("SELECT Famille, Espece FROM Coquillages WHERE Id = ?", (entry_id,)).fetchone()
+                if row is None:
+                    raise DbError(f"No entry with Id {entry_id}")
+                old_famille, old_espece = row
+                group_changed = self._group_key(old_famille, old_espece) != self._group_key(values["Famille"], values["Espece"])
+                if group_changed:
+                    values["Variante"] = self._next_variant(cursor, values["Famille"], values["Espece"], exclude_id=entry_id)
+
+                columns = list(values.keys())
+                cursor.execute(
+                    f"UPDATE Coquillages SET {', '.join(c + ' = ?' for c in columns)} WHERE Id = ?",
+                    [values[c] for c in columns] + [entry_id])
+
+                if group_changed:
+                    self._renumber_variants(cursor, old_famille, old_espece)
+                if image is not None:
+                    cursor.execute("INSERT OR REPLACE INTO Images (Id, Image) VALUES (?, ?)", (entry_id, image))
+                self._update_timestamp(cursor)
+        except sq.Error as error:
+            logger.exception("Error while updating entry")
+            raise DbError(f"Could not update entry: {error}") from error
+
+    def delete_entry(self, entry_id):
+        """
+        Delete a coquillage (and its image) from the db.
+        Ids of the other entries are NOT changed.
+        """
+        entry_id = int(entry_id)
+        try:
+            with self.db:
+                cursor = self.db.cursor()
+                row = cursor.execute("SELECT Famille, Espece FROM Coquillages WHERE Id = ?", (entry_id,)).fetchone()
+                if row is None:
+                    raise DbError(f"No entry with Id {entry_id}")
+                # image is removed by ON DELETE CASCADE, explicit delete kept as a safety net
+                cursor.execute("DELETE FROM Images WHERE Id = ?", (entry_id,))
+                cursor.execute("DELETE FROM Coquillages WHERE Id = ?", (entry_id,))
+                self._renumber_variants(cursor, row[0], row[1])
+                self._update_timestamp(cursor)
+        except sq.Error as error:
+            logger.exception("Error while deleting entry")
+            raise DbError(f"Could not delete entry: {error}") from error
+        logger.info("Deleted entry with Id %s", entry_id)
+
+    def _update_timestamp(self, cursor):
+        """
+        Update db timestamp (inside the caller's transaction)
+        """
         date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        self.sql_update_entry(table_name="Summary",
-                          column_to_update="last_updated",
-                          new_value=date)
+        cursor.execute("UPDATE Summary SET last_updated = ?", (date,))
 
-    def delete_entry(self, idx):
-        """
-        Delete a coquillage from the db
-        """
-        # sort by Id
-        self.data       = self.data.sort_values(by=["Id"]).reset_index(drop=True)
-
-        # find family and species to reset variant index later
-        famille         = self.data.iloc[idx]["Famille"]
-        espece          = self.data.iloc[idx]["Espece"]
-
-        # drop line and reset index from data
-        self.data       = self.data.drop(idx).reset_index(drop=True)
-        self.data["Id"] = self.data.index
-        # reset variant
-        subset          = self.data[(self.data["Famille"].str.upper()==famille.upper())
-                                    &
-                                    (self.data["Espece"].str.upper()==espece.upper())]
-        for i, line_idx in enumerate(subset.index):
-            self.data.at[line_idx, "Variante"] = i+1
-
-        # process image table
-        # GOOD CODE
-        #df_image        = pd.read_sql_query("SELECT * FROM Images", self.db)
-        #df_image        = df_image.sort_values(by=["Id"]).reset_index(drop=True)
-        #df_image        = df_image.drop(idx).reset_index(drop=True)
-        #df_image["Id"]  = df_image.index
-
-        # process image table
-        #   done this way instead of with pandas to avoid havig to load
-        #   entire table in memory
-
-        # delete entry
-        self.sql_delete(table_name="Images", id=idx)
-        # update "Id" col
-        cursor = self.db.cursor()
-        cursor.execute("SELECT Id FROM Images")
-        for i, row in enumerate(cursor):
-            self.sql_update_entry(table_name="Images",
-                              column_to_update="Id",
-                              new_value=i,
-                              condition_column="Id",
-                              condition_value=row[0])
-
-        # rewrite in db
-        self.data.to_sql("Coquillages", self.db, if_exists="replace", index=False)
-        #df_image.to_sql("Images", self.db, if_exists="replace", index=False)
+    #--------------------------------------------------
+    #               backup / upgrade
+    #--------------------------------------------------
 
     def backup_db(self, source=None, target=None):
         """
@@ -253,12 +293,79 @@ class Db():
         if source is not None and target is not None:
             shutil.copy(source, target)
 
-    def upgrade_db(self, filename):
+    def needs_upgrade(self):
         """
-        Upgrade the db
+        True if the db still uses the old schema (Id without PRIMARY KEY)
         """
-        # Placeholder do nothing for now
-        ...
+        columns = self.db.execute('PRAGMA table_info("Coquillages")').fetchall()
+        # row format: (cid, name, type, notnull, default, pk)
+        return not any(col[1] == "Id" and col[5] == 1 for col in columns)
+
+    def upgrade_db(self):
+        """
+        Upgrade the db to schema 1.1:
+            - Coquillages.Id becomes an INTEGER PRIMARY KEY
+            - Images.Id becomes a foreign key with ON DELETE CASCADE
+            - Variante becomes an INTEGER, renumbered 1..n per family/species
+        Existing Ids are kept, so every shell keeps its image.
+        A copy of the db is saved as <db>.pre-upgrade.backup first.
+        """
+        backup = self.path + ".pre-upgrade.backup"
+        logger.info("Upgrading database schema, backup saved as %s", backup)
+        self.db.close()
+        self.backup_db(source=self.path, target=backup)
+        self.db = sq.connect(self.path, isolation_level=None)  # manual transaction control for DDL
+        cursor = self.db.cursor()
+
+        # sanity checks: refuse to guess if the existing data is inconsistent
+        problems = []
+        dup_coq = cursor.execute("SELECT Id FROM Coquillages GROUP BY Id HAVING COUNT(*) > 1").fetchall()
+        dup_img = cursor.execute("SELECT Id FROM Images GROUP BY Id HAVING COUNT(*) > 1").fetchall()
+        orphan  = cursor.execute("SELECT Id FROM Images WHERE Id NOT IN (SELECT Id FROM Coquillages)").fetchall()
+        noimg   = cursor.execute("SELECT Id FROM Coquillages WHERE Id NOT IN (SELECT Id FROM Images)").fetchall()
+        if dup_coq: problems.append(f"duplicate Coquillages Ids {[r[0] for r in dup_coq]}")
+        if dup_img: problems.append(f"duplicate Images Ids {[r[0] for r in dup_img]}")
+        if orphan:  problems.append(f"images without shell {[r[0] for r in orphan]}")
+        if noimg:   logger.warning("Shells without image (allowed): %s", [r[0] for r in noimg])
+        if problems:
+            self.db.close()
+            message = "Cannot upgrade database: " + "; ".join(problems)
+            logger.error(message)
+            raise DbError(message)
+
+        try:
+            cursor.execute("BEGIN")
+            cursor.execute('ALTER TABLE "Coquillages" RENAME TO "Coquillages_old"')
+            cursor.execute('ALTER TABLE "Images" RENAME TO "Images_old"')
+            cursor.execute(CREATE_COQUILLAGES)
+            cursor.execute(CREATE_IMAGES)
+            cursor.execute("""INSERT INTO Coquillages
+                              (Id, Famille, Espece, Variante, Auteur, Localite, Taille,
+                               Prix_est, Prix_rel, map_x, map_y, Commentaire)
+                              SELECT Id, TRIM(Famille), TRIM(Espece), CAST(Variante AS INTEGER), Auteur,
+                                     Localite, Taille, Prix_est, Prix_rel, map_x, map_y, Commentaire
+                              FROM Coquillages_old""")
+            cursor.execute("INSERT INTO Images (Id, Image) SELECT Id, Image FROM Images_old")
+            cursor.execute('DROP TABLE "Coquillages_old"')
+            cursor.execute('DROP TABLE "Images_old"')
+            # make variants contiguous in every group
+            groups = cursor.execute("SELECT DISTINCT Famille, Espece FROM Coquillages").fetchall()
+            for famille, espece in groups:
+                self._renumber_variants(cursor, famille, espece)
+            cursor.execute("UPDATE Version SET Major = ?, Minor = ?", (SCHEMA_MAJOR, SCHEMA_MINOR))
+            cursor.execute("COMMIT")
+        except sq.Error:
+            cursor.execute("ROLLBACK")
+            self.db.close()
+            logger.exception("Database upgrade failed, nothing was changed")
+            raise
+        cursor.execute("VACUUM")
+
+        # reopen with default transaction handling
+        self.db.close()
+        self.db = sq.connect(self.path)
+        self.db.execute("PRAGMA foreign_keys = ON")
+        logger.info("Database upgraded to schema %s.%s", SCHEMA_MAJOR, SCHEMA_MINOR)
 
     def close(self):
         """
