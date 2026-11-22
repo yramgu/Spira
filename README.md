@@ -1,2 +1,2 @@
-# coquille-explorer
-Shellfish database tool
+# Spira
+Shell collection catalogue (formerly coquille-explorer)

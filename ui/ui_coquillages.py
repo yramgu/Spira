@@ -257,7 +257,7 @@ class Ui_MainWindow(object):
 
     def retranslateUi(self, MainWindow):
         _translate = QtCore.QCoreApplication.translate
-        MainWindow.setWindowTitle(_translate("MainWindow", "Coquilles Explorer"))
+        MainWindow.setWindowTitle(_translate("MainWindow", "Spira"))
         self.groupBox_3.setTitle(_translate("MainWindow", "Database Info"))
         self.label_12.setText(_translate("MainWindow", "Version:"))
         self.lbl_version.setText(_translate("MainWindow", "TextLabel"))
