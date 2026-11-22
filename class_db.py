@@ -21,6 +21,7 @@ Data model (schema version 1.1):
 #!usr/bin/env python
 
 import os
+import filecmp
 import sqlite3 as sq
 import shutil
 from datetime import datetime
@@ -262,23 +263,60 @@ class Db():
         """
         Delete a coquillage (and its image) from the db.
         Ids of the other entries are NOT changed.
+        Returns a snapshot {"row": {...}, "image": bytes|None} that restore_entry() can put back.
         """
         entry_id = int(entry_id)
         try:
             with self.db:
                 cursor = self.db.cursor()
-                row = cursor.execute("SELECT Famille, Espece FROM Coquillages WHERE Id = ?", (entry_id,)).fetchone()
-                if row is None:
+                cursor.execute("SELECT * FROM Coquillages WHERE Id = ?", (entry_id,))
+                values = cursor.fetchone()
+                if values is None:
                     raise DbError(f"No entry with Id {entry_id}")
+                row = dict(zip([col[0] for col in cursor.description], values))
+                image = cursor.execute("SELECT Image FROM Images WHERE Id = ?", (entry_id,)).fetchone()
                 # image is removed by ON DELETE CASCADE, explicit delete kept as a safety net
                 cursor.execute("DELETE FROM Images WHERE Id = ?", (entry_id,))
                 cursor.execute("DELETE FROM Coquillages WHERE Id = ?", (entry_id,))
-                self._renumber_variants(cursor, row[0], row[1])
+                self._renumber_variants(cursor, row["Famille"], row["Espece"])
                 self._update_timestamp(cursor)
         except sq.Error as error:
             logger.exception("Error while deleting entry")
             raise DbError(f"Could not delete entry: {error}") from error
         logger.info("Deleted entry with Id %s", entry_id)
+        return {"row": row, "image": image[0] if image is not None else None}
+
+    def restore_entry(self, snapshot):
+        """
+        Put back an entry deleted by delete_entry() (undo).
+        It gets its old Id back if still free, and its old variant number
+        (the other variants of its group move up to make room).
+        Returns the Id of the restored entry.
+        """
+        row = dict(snapshot["row"])
+        try:
+            with self.db:
+                cursor = self.db.cursor()
+                if cursor.execute("SELECT 1 FROM Coquillages WHERE Id = ?", (row["Id"],)).fetchone():
+                    row.pop("Id")   # Id reused meanwhile: let SQLite pick a new one
+                key = self._group_key(row["Famille"], row["Espece"])
+                cursor.execute("""UPDATE Coquillages SET Variante = Variante + 1
+                                  WHERE UPPER(TRIM(Famille)) = ? AND UPPER(TRIM(Espece)) = ?
+                                  AND Variante >= ?""", (key[0], key[1], int(row["Variante"])))
+                columns = list(row.keys())
+                cursor.execute(
+                    f"INSERT INTO Coquillages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
+                    [row[c] for c in columns])
+                new_id = row.get("Id", cursor.lastrowid)
+                if snapshot.get("image") is not None:
+                    cursor.execute("INSERT INTO Images (Id, Image) VALUES (?, ?)", (new_id, snapshot["image"]))
+                self._renumber_variants(cursor, row["Famille"], row["Espece"])
+                self._update_timestamp(cursor)
+        except sq.Error as error:
+            logger.exception("Error while restoring entry")
+            raise DbError(f"Could not restore entry: {error}") from error
+        logger.info("Restored entry with Id %s", new_id)
+        return new_id
 
     def _update_timestamp(self, cursor):
         """
@@ -297,6 +335,30 @@ class Db():
         """
         if source is not None and target is not None:
             shutil.copy(source, target)
+
+    @staticmethod
+    def auto_backup(path, keep=5):
+        """
+        Copy the db file to <db folder>/backups/<name>_<date>.db and keep the `keep` newest copies.
+        Nothing is copied if the db is identical to the newest backup, so opening the
+        app several times without changes does not push older versions out.
+        Returns the backup path, or None if no copy was needed.
+        """
+        folder = os.path.join(os.path.dirname(path), "backups")
+        os.makedirs(folder, exist_ok=True)
+        stem = os.path.splitext(os.path.basename(path))[0]
+        existing = sorted(f for f in os.listdir(folder) if f.startswith(stem + "_") and f.endswith(".db"))
+        if existing and filecmp.cmp(path, os.path.join(folder, existing[-1]), shallow=False):
+            logger.info("Database unchanged since last automatic backup %s", existing[-1])
+            return None
+        target = os.path.join(folder, f"{stem}_{datetime.now():%Y-%m-%d_%H%M%S}.db")
+        shutil.copy2(path, target)
+        existing.append(os.path.basename(target))
+        for old in sorted(existing)[:-keep] if keep > 0 else []:
+            os.remove(os.path.join(folder, old))
+            logger.info("Removed old automatic backup %s", old)
+        logger.info("Automatic backup saved as %s", target)
+        return target
 
     def needs_upgrade(self):
         """

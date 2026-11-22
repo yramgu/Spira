@@ -70,6 +70,9 @@ class ImagePlot():
         #
         self.plot.setBackground(self.background)
         self.plot.getPlotItem().hideButtons()
+        # no zoom/pan in the small panel: clicking opens the full screen viewer instead
+        self.plot.setMouseEnabled(x=False, y=False)
+        self.plot.setMenuEnabled(False)
         self.plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
         self.plot.setAspectLocked()
         self.plot.getPlotItem().hideAxis('bottom')

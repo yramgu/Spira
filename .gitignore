@@ -4,3 +4,4 @@
 /_backup/
 **/*venv*/
 /release/
+/database/backups/

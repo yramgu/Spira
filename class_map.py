@@ -133,6 +133,15 @@ class MapPlot():
         self.image_size_x = img_pil.size[0]
         self.image_size_y = img_pil.size[1]
 
+    def reset_view(self):
+        """
+        Zoom out to show the whole map
+        """
+        if self.image is not None:
+            self.plot.getViewBox().autoRange(items=[self.image], padding=0.02)
+        else:
+            self.plot.getViewBox().autoRange()
+
     @staticmethod
     def has_position(x, y):
         """

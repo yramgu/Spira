@@ -33,7 +33,8 @@ try:
     from PyQt5.QtWidgets import (
         QApplication, QMainWindow, QMessageBox, QTableWidgetItem
     )
-    from PyQt5.QtCore import  QTimer, QEventLoop, Qt
+    from PyQt5 import QtCore
+    from PyQt5.QtCore import  QTimer, QEventLoop, Qt, QStandardPaths, QUrl
     from ui.ui_coquillages import Ui_MainWindow
 except ImportError:
     logger.exception("pyQT5 import failed. Version 5.15.9 verified to work")
@@ -51,6 +52,9 @@ from class_map          import MapPlot
 from class_image        import ImagePlot
 from testClass          import testClass
 from class_config       import Config
+from class_viewer       import PhotoViewer
+import class_print
+import class_export
 import theme
 
 
@@ -60,6 +64,9 @@ import theme
 
 VERSION_MAJOR = 1
 VERSION_MINOR = 0
+
+AUTO_BACKUPS  = 5           # automatic backups kept in database/backups ("auto_backups" in config.json)
+UNDO_DELAY_MS = 20000       # how long "Annuler la suppression" stays available
 
 #######################################################################################
 #
@@ -102,6 +109,12 @@ class Window(QMainWindow, Ui_MainWindow):
         self.status_timer = QTimer(self)
         self.status_timer.setSingleShot(True)
         self.status_timer.timeout.connect(self.update_status)
+        # undo of the last delete stays available for UNDO_DELAY_MS
+        self.last_deleted = None
+        self.undo_timer = QTimer(self)
+        self.undo_timer.setSingleShot(True)
+        self.undo_timer.timeout.connect(self.expire_undo)
+        self.add_menu_actions()
 
         # Enable antialias for prettier plots
         pg.setConfigOptions(antialias=True)
@@ -119,11 +132,20 @@ class Window(QMainWindow, Ui_MainWindow):
         self.coquille_selected = False
         self.selected_coquille_index = None
         self.image_changed = False
+        # field values when edit/create started, to detect unsaved changes
+        self.edit_snapshot = None
+
+        # automatic backup of the db before anything touches it
+        db_path = self.config.path + "/database/" + self.user_config["db"]
+        try:
+            Db.auto_backup(db_path, keep=int(self.user_config.get("auto_backups", AUTO_BACKUPS)))
+        except (OSError, ValueError):
+            logger.exception("Automatic backup failed")
 
         # Instanciate DB (upgrades the schema on first run with this version)
         self.db  = Db()
         try:
-            self.db.open_db(self.config.path + "/database/" + self.user_config["db"])
+            self.db.open_db(db_path)
         except DbError as error:
             self.display_error(str(error))
             os._exit(0)
@@ -164,6 +186,9 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         Event raised when closing the window. Allows to gracefully close everything
         """
+        if not self.confirm_leave_edit():
+            event.ignore()
+            return
         logger.info("Closing program")
         try:
             self.db.close()
@@ -221,8 +246,11 @@ class Window(QMainWindow, Ui_MainWindow):
             msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
             msg.setDefaultButton(QMessageBox.Cancel)
             msg.setIcon(QMessageBox.Warning)
-            msg.setText("Are you sure you want to delete this entry? Deleting is irreversible!")
-            msg.setWindowTitle("Warning")
+            msg.setWindowTitle("Supprimer")
+            msg.setText(f"Supprimer la fiche « {self.desc_espece.text()} » (variante {self.desc_variante.text()}) ?")
+            msg.setInformativeText("Vous pourrez annuler la suppression pendant quelques secondes.")
+            msg.button(QMessageBox.Ok).setText("Supprimer")
+            msg.button(QMessageBox.Cancel).setText("Annuler")
             # compare the standard button, not its (locale dependent) text
             if msg.exec_() == QMessageBox.Ok:
                 self.delete_entry()
@@ -287,18 +315,67 @@ class Window(QMainWindow, Ui_MainWindow):
             theme.repolish(frame)
         self.btn_save.setVisible(editing)
         self.btn_cancel_edit.setVisible(editing)
+        self.btn_print.setVisible(mode == "VIEW" and self.coquille_selected)
+        self.action_print.setEnabled(mode == "VIEW" and self.coquille_selected)
         self.btn_editer.setEnabled(mode == "VIEW" and self.coquille_selected)
         self.btn_delete_entry.setEnabled(mode == "VIEW" and self.coquille_selected)
+        # remember the form as it is now, to know later if the user changed something
+        self.edit_snapshot = self.form_state() if editing else None
 
         if editing:
             self.lbl_footer_hint.setText("Photo et carte : cliquez pour modifier.")
         elif self.coquille_selected:
-            self.lbl_footer_hint.setText("Cliquez sur Modifier pour éditer cette fiche.")
+            self.lbl_footer_hint.setText("Cliquez sur Modifier pour éditer.")
         else:
             self.lbl_footer_hint.setText("Sélectionnez un coquillage dans la collection.")
         self.update_map_hint(self.map.posx, self.map.posy)
         self.update_photo_placeholder()
         self.update_status()
+
+    #--------------------------------------------------
+    #               unsaved changes
+    #--------------------------------------------------
+
+    def form_state(self):
+        """
+        Everything the user can change while editing
+        """
+        return (self.desc_famille.text(), self.desc_espece.text(), self.desc_auteur.text(),
+                self.desc_localite.toPlainText(), self.desc_stockage.text(), self.desc_taille.text(),
+                self.desc_est_price.text(), self.desc_real_price.text(), self.desc_comment.toPlainText(),
+                self.map.posx, self.map.posy)
+
+    def has_unsaved_changes(self):
+        """
+        True if a field, the photo or the position changed since edit/create started
+        """
+        if self.mode not in ("EDIT", "CREATE") or self.edit_snapshot is None:
+            return False
+        return self.image_changed or self.form_state() != self.edit_snapshot
+
+    def confirm_leave_edit(self):
+        """
+        Called before leaving EDIT/CREATE (other shell, new entry, closing).
+        Asks what to do with unsaved changes. Returns True if the caller may continue.
+        """
+        if not self.has_unsaved_changes():
+            return True
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Question)
+        msg.setWindowTitle("Modifications non enregistrées")
+        msg.setText("Voulez-vous enregistrer les modifications de cette fiche ?")
+        msg.setStandardButtons(QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
+        msg.setDefaultButton(QMessageBox.Save)
+        msg.button(QMessageBox.Save).setText("Enregistrer")
+        msg.button(QMessageBox.Discard).setText("Ne pas enregistrer")
+        msg.button(QMessageBox.Cancel).setText("Continuer l'édition")
+        answer = msg.exec_()
+        if answer == QMessageBox.Save:
+            return self.save_entry()        # stays in edit mode if saving failed
+        if answer == QMessageBox.Discard:
+            logger.info("Unsaved changes discarded")
+            return True
+        return False
 
     def update_status(self, message=None, temporary=False):
         """
@@ -339,7 +416,8 @@ class Window(QMainWindow, Ui_MainWindow):
         Text shown in the photo area when there is no image
         """
         editing = self.mode in ("EDIT", "CREATE")
-        self.lbl_photo_hint.setVisible(editing and self.image.raw_image is not None)
+        self.lbl_photo_hint.setText("Cliquez pour remplacer" if editing else "Cliquez pour agrandir")
+        self.lbl_photo_hint.setVisible(self.image.raw_image is not None)
         if self.image.raw_image is not None:
             self.lbl_photo_empty.hide()
             return
@@ -382,6 +460,10 @@ class Window(QMainWindow, Ui_MainWindow):
         self.btn_cancel_edit.clicked.connect(self.edit_entry)
         self.btn_save.clicked.connect(self.edit_entry)
         self.btn_backup.clicked.connect(self.backup_db)
+        self.btn_print.clicked.connect(self.print_entry)
+        self.action_print.triggered.connect(self.print_entry)
+        self.action_export.triggered.connect(self.export_excel)
+        self.btn_undo.clicked.connect(self.undo_delete)
         self.btn_new_entry.clicked.connect(self.edit_entry)
         self.btn_delete_entry.clicked.connect(self.display_warning_delete)
         # images
@@ -475,7 +557,11 @@ class Window(QMainWindow, Ui_MainWindow):
         item = self.table.item(row, 0)
         if item is None or item.data(Qt.UserRole) is None:
             return
+        # read the Id first: saving below reloads the table and changes the rows
         entry_id   = int(item.data(Qt.UserRole))
+        if not self.confirm_leave_edit():
+            self.reselect_current()
+            return
         coquillage = self.db.get_entry(entry_id)
         if coquillage is None:
             logger.error("No entry with Id %s", entry_id)
@@ -486,6 +572,18 @@ class Window(QMainWindow, Ui_MainWindow):
                     coquillage["Famille"], coquillage["Espece"], coquillage["Variante"], entry_id)
         self.fill_decription_from_table(coquillage)
         self.set_mode("VIEW")
+
+    def reselect_current(self):
+        """
+        Highlight the row of the displayed shell again (or nothing)
+        """
+        self.table.clearSelection()
+        if self.selected_coquille_index is None:
+            return
+        for r in range(self.table.rowCount()):
+            if self.table.item(r, 0).data(Qt.UserRole) == self.selected_coquille_index:
+                self.table.selectRow(r)
+                return
 
     def clear_selection(self):
         """
@@ -518,7 +616,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
                           target = self.config.path + "/database/" + self.user_config["db"] + ".backup")
         try:
-            self.db.delete_entry(self.selected_coquille_index)
+            snapshot = self.db.delete_entry(self.selected_coquille_index)
         except DbError as error:
             self.display_error(str(error))
             return
@@ -526,7 +624,39 @@ class Window(QMainWindow, Ui_MainWindow):
             self.reload_db()
         # the deleted shell must not stay selected
         self.clear_selection()
-        self.update_status("Fiche supprimée", temporary=True)
+        # offer to undo (only the last delete can be undone)
+        self.last_deleted = snapshot
+        self.btn_undo.show()
+        self.undo_timer.start(UNDO_DELAY_MS)
+        self.update_status(f"Fiche « {snapshot['row']['Espece']} » supprimée", temporary=True)
+
+    def undo_delete(self):
+        """
+        Put back the last deleted shell and display it
+        """
+        if self.last_deleted is None:
+            return
+        if not self.confirm_leave_edit():
+            return
+        try:
+            restored_id = self.db.restore_entry(self.last_deleted)
+        except DbError as error:
+            self.display_error(str(error))
+            return
+        self.expire_undo()
+        self.reload_db()
+        self.show_entry(restored_id)
+        self.set_mode("VIEW")
+        self.reselect_current()
+        self.update_status("Fiche restaurée", temporary=True)
+
+    def expire_undo(self):
+        """
+        The undo of the last delete is no longer offered
+        """
+        self.undo_timer.stop()
+        self.last_deleted = None
+        self.btn_undo.hide()
 
     #--------------------------------------------------
     #              Description
@@ -608,6 +738,8 @@ class Window(QMainWindow, Ui_MainWindow):
             logger.info("Entering mode %s for Id %s", self.mode, self.selected_coquille_index)
 
         if name == "btn_new_entry":
+            if not self.confirm_leave_edit():
+                return
             # the previously displayed shell is no longer the target of Edit/Delete
             self.coquille_selected = False
             self.selected_coquille_index = None
@@ -637,7 +769,8 @@ class Window(QMainWindow, Ui_MainWindow):
 
     def save_entry(self):
         """
-        Save the description fields (EDIT or CREATE mode)
+        Save the description fields (EDIT or CREATE mode).
+        Returns True if the entry was saved.
         """
         data = {
             "Famille"   : self.desc_famille.text().strip(),
@@ -657,13 +790,13 @@ class Window(QMainWindow, Ui_MainWindow):
         # validation
         if data["Famille"] == "" or data["Espece"] == "":
             self.display_warning("Famille and Espece are mandatory")
-            return
+            return False
         if self.mode == "CREATE" and self.image.raw_image is None:
             self.display_warning("Please add an image (click on the image area)")
-            return
+            return False
         if self.mode == "EDIT" and self.selected_coquille_index is None:
             self.display_error("No entry selected")
-            return
+            return False
 
         try:
             if self.mode == "EDIT":
@@ -675,11 +808,11 @@ class Window(QMainWindow, Ui_MainWindow):
                 logger.info("Saving new entry")
                 saved_id = self.db.add_entry(data, self.image.raw_image)
             else:
-                return
+                return False
         except DbError as error:
             # nothing was written: stay in edit mode so the user can retry
             self.display_error(str(error))
-            return
+            return False
 
         # reload db and display the saved shell (variant may have changed)
         self.mode = "VIEW"
@@ -688,6 +821,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.set_mode("VIEW")
         self.update_status("Fiche enregistrée", temporary=True)
         self.display_info("Entry Saved")
+        return True
 
     def clear_fields(self):
         """
@@ -716,7 +850,16 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         image clicked
         """
-        if self.mode in ("EDIT", "CREATE") and event[0].button() == Qt.LeftButton:
+        if event[0].button() != Qt.LeftButton or event[0].double():
+            return
+        if self.mode == "VIEW":
+            # enlarge the photo
+            if self.image.raw_image is not None:
+                caption = f"{self.desc_famille.text()} · {self.desc_espece.text()} · variante {self.desc_variante.text()}"
+                self.photo_viewer = PhotoViewer(self.image.raw_image, caption, self)
+                self.photo_viewer.exec_()
+            return
+        if self.mode in ("EDIT", "CREATE"):
             # open dialog
             filename = QtWidgets.QFileDialog.getOpenFileName(self,
                                                              'Open File',
@@ -731,13 +874,14 @@ class Window(QMainWindow, Ui_MainWindow):
                 else:
                     self.display_error(f"Cannot open image {filename}")
                 self.update_photo_placeholder()
-        else:
-            pass
 
     def mapClickEvent(self, event):
         """
-        map clicked
+        map clicked: double-click shows the whole map again, a click places the pin (edit modes)
         """
+        if event[0].button() == Qt.LeftButton and event[0].double():
+            self.map.reset_view()
+            return
         if self.mode in ("EDIT", "CREATE") and event[0].button() == Qt.LeftButton:
             # get cursor position
             pos = event[0].scenePos()
@@ -767,6 +911,80 @@ class Window(QMainWindow, Ui_MainWindow):
             self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
                               target = filename)
             self.update_status("Base sauvegardée", temporary=True)
+
+    #--------------------------------------------------
+    #             print / export
+    #--------------------------------------------------
+
+    def add_menu_actions(self):
+        """
+        Fichier menu: print sheet, export to Excel, then the existing backup action
+        """
+        self.action_print = QtWidgets.QAction(theme.svg_icon("print", theme.INK), "Imprimer la fiche…", self)
+        self.action_print.setShortcut(QtGui.QKeySequence.Print)
+        self.action_export = QtWidgets.QAction(theme.svg_icon("table", theme.INK), "Exporter la collection vers Excel…", self)
+        self.actionBackup_Database.setIcon(theme.svg_icon("download", theme.INK))
+        self.menuFile.insertAction(self.actionBackup_Database, self.action_print)
+        self.menuFile.insertAction(self.actionBackup_Database, self.action_export)
+        self.menuFile.insertSeparator(self.actionBackup_Database)
+
+    def print_entry(self):
+        """
+        Print preview of the displayed shell (print, or save as PDF with "Microsoft Print to PDF")
+        """
+        if not self.coquille_selected or self.mode != "VIEW":
+            return
+        data = self.db.get_entry(self.selected_coquille_index)
+        if data is None:
+            return
+        map_image = None
+        if self.map.has_position(self.map.posx, self.map.posy):
+            # capture the map as displayed (with the pin) at 2x resolution for a sharper print
+            size = self.plt_map.viewport().size()
+            pixmap = QtGui.QPixmap(size * 2)
+            pixmap.setDevicePixelRatio(2)
+            pixmap.fill(Qt.white)
+            painter = QtGui.QPainter(pixmap)
+            painter.setRenderHints(QtGui.QPainter.Antialiasing | QtGui.QPainter.SmoothPixmapTransform)
+            # pyqtgraph's view renders through a painter; target in logical (1x) coordinates
+            self.plt_map.render(painter, QtCore.QRectF(0, 0, size.width(), size.height()),
+                                self.plt_map.viewport().rect())
+            painter.end()
+            map_image = pixmap.toImage()
+        document = class_print.build_sheet(data, self.image.raw_image, map_image)
+        class_print.print_preview(document, self)
+
+    def export_excel(self):
+        """
+        Export the whole collection to an .xlsx file and offer to open it
+        """
+        folder = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or self.config.path
+        suggested = os.path.join(folder, f"Collection coquillages {datetime.now():%Y-%m-%d}.xlsx")
+        filename = QtWidgets.QFileDialog.getSaveFileName(self, "Exporter la collection", suggested,
+                                                         "Classeur Excel (*.xlsx)")[0]
+        if filename == "":
+            return
+        if not filename.lower().endswith(".xlsx"):
+            filename += ".xlsx"
+        rows = self.db.data.sort_values(by=["Famille", "Espece", "Variante"]).to_dict("records")
+        try:
+            class_export.write_xlsx(filename, rows)
+        except OSError as error:
+            # typically: the file is open in Excel
+            self.display_error(f"Impossible d'enregistrer le fichier :\n{error}\n\n"
+                               "S'il est ouvert dans Excel, fermez-le et réessayez.")
+            return
+        self.update_status(f"Collection exportée : {os.path.basename(filename)}", temporary=True)
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Information)
+        msg.setWindowTitle("Exportation terminée")
+        msg.setText(f"{len(rows)} coquillages exportés dans :\n{filename}")
+        msg.setInformativeText("Voulez-vous ouvrir le fichier maintenant ?")
+        msg.setStandardButtons(QMessageBox.Open | QMessageBox.Close)
+        msg.button(QMessageBox.Open).setText("Ouvrir")
+        msg.button(QMessageBox.Close).setText("Fermer")
+        if msg.exec_() == QMessageBox.Open:
+            QtGui.QDesktopServices.openUrl(QUrl.fromLocalFile(filename))
 
 
 

@@ -84,6 +84,10 @@ ICONS = {
     "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     "upload":   '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
     "check":    '<path d="m5 12 5 5 9-10"/>',
+    "close":    '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+    "print":    '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    "undo":     '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    "table":    '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/>',
 }
 
 
@@ -212,6 +216,9 @@ QPushButton[variant="danger"]:hover {{ background: {DANGER_TINT}; border-color: 
 QPushButton[variant="danger"]:disabled {{ color: {DISABLED_TEXT}; background: {SURFACE_ALT}; border-color: {BORDER}; }}
 QPushButton#btn_new_entry, QPushButton#btn_editer, QPushButton#btn_delete_entry {{ padding: 0px 6px; }}
 QLabel#photoEmpty {{ color: #9FB0AD; font-size: 11pt; }}
+QPushButton#btn_undo {{ min-height: 24px; padding: 0px 10px; border-radius: 6px; color: {ACCENT};
+                        border-color: {ACCENT}; background: {ACCENT_TINT}; font-weight: 600; font-size: 9pt; }}
+QPushButton#btn_undo:hover {{ background: {SURFACE}; }}
 
 /* ---------- table ---------- */
 QTableWidget {{
@@ -535,6 +542,10 @@ def apply_window_skin(w):
     w.lbl_footer_hint = _label("", "muted")
     w.lbl_footer_hint.setWordWrap(True)
     footer.addWidget(w.lbl_footer_hint, 1)
+    w.btn_print = _button(QPushButton(), "Imprimer", "print")
+    w.btn_print.setObjectName("btn_print")
+    w.btn_print.setToolTip("Imprimer la fiche de ce coquillage (ou l'enregistrer en PDF)")
+    footer.addWidget(w.btn_print)
     w.btn_cancel_edit = _button(QPushButton(), "Annuler")
     w.btn_cancel_edit.setObjectName("btn_cancel_edit")
     footer.addWidget(w.btn_cancel_edit)
@@ -571,6 +582,8 @@ def apply_window_skin(w):
             w.lbl_photo_empty.setAttribute(Qt.WA_TransparentForMouseEvents)   # clicks reach the plot
             stack.addWidget(w.lbl_photo_empty, 0, 0)
     w.lbl_photo_hint.setText("Cliquez pour remplacer")
+    w.plt_map.setToolTip("Glissez pour zoomer · double-cliquez pour revoir toute la carte")
+    w.plt_image.setCursor(Qt.PointingHandCursor)
 
     #
     # status bar
@@ -583,3 +596,9 @@ def apply_window_skin(w):
     w.statusbar.setSizeGripEnabled(False)
     w.statusbar.addWidget(w.status_dot)
     w.statusbar.addWidget(w.status_text, 1)
+    w.btn_undo = QPushButton("Annuler la suppression")
+    w.btn_undo.setObjectName("btn_undo")
+    w.btn_undo.setIcon(svg_icon("undo", ACCENT, 14))
+    w.btn_undo.setCursor(Qt.PointingHandCursor)
+    w.btn_undo.hide()
+    w.statusbar.addPermanentWidget(w.btn_undo)
