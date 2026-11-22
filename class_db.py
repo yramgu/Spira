@@ -43,11 +43,14 @@ from class_config import Config
 
 # schema version written in the Version table once the db has been upgraded
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 1
+SCHEMA_MINOR = 2
 
 # columns of the Coquillages table that can be written from the GUI
 EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
-                    "Prix_est", "Prix_rel", "map_x", "map_y", "Commentaire"]
+                    "Prix_est", "Prix_rel", "map_x", "map_y", "Commentaire", "Stockage"]
+
+# columns added after schema 1.1: name -> SQL type (added with ALTER TABLE on open)
+ADDED_COLUMNS = {"Stockage": "TEXT"}
 
 CREATE_COQUILLAGES = """
 CREATE TABLE "Coquillages" (
@@ -62,7 +65,8 @@ CREATE TABLE "Coquillages" (
     "Prix_rel"    TEXT,
     "map_x"       REAL,
     "map_y"       REAL,
-    "Commentaire" TEXT
+    "Commentaire" TEXT,
+    "Stockage"    TEXT
 )"""
 
 CREATE_IMAGES = """
@@ -103,6 +107,7 @@ class Db():
             self.db.execute("PRAGMA foreign_keys = ON")
             if self.needs_upgrade():
                 self.upgrade_db()
+            self.add_missing_columns()
         else:
             logger.error("Cannot find database %s", path)
             os._exit(0)
@@ -301,9 +306,29 @@ class Db():
         # row format: (cid, name, type, notnull, default, pk)
         return not any(col[1] == "Id" and col[5] == 1 for col in columns)
 
+    def add_missing_columns(self):
+        """
+        Add the columns introduced after schema 1.1 (e.g. Stockage).
+        ALTER TABLE ADD COLUMN keeps all existing data; new column is NULL for existing rows.
+        """
+        existing = {col[1] for col in self.db.execute('PRAGMA table_info("Coquillages")').fetchall()}
+        missing = {name: sql_type for name, sql_type in ADDED_COLUMNS.items() if name not in existing}
+        if not missing:
+            return
+        try:
+            with self.db:
+                self.db.execute("BEGIN")    # DDL does not open a transaction implicitly
+                for name, sql_type in missing.items():
+                    logger.info("Adding column %s to Coquillages", name)
+                    self.db.execute(f'ALTER TABLE "Coquillages" ADD COLUMN "{name}" {sql_type}')
+                self.db.execute("UPDATE Version SET Major = ?, Minor = ?", (SCHEMA_MAJOR, SCHEMA_MINOR))
+        except sq.Error as error:
+            logger.exception("Could not add columns %s", list(missing))
+            raise DbError(f"Could not add columns {list(missing)}: {error}") from error
+
     def upgrade_db(self):
         """
-        Upgrade the db to schema 1.1:
+        Upgrade the db to schema 1.1 (then 1.2 via add_missing_columns):
             - Coquillages.Id becomes an INTEGER PRIMARY KEY
             - Images.Id becomes a foreign key with ON DELETE CASCADE
             - Variante becomes an INTEGER, renumbered 1..n per family/species

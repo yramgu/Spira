@@ -52,11 +52,12 @@ class ImagePlot():
     """
         Display shellfish image
     """
-    def __init__(self, plot_widget):
+    def __init__(self, plot_widget, background='w'):
 
         self.plot       = plot_widget
         self.image      = None
         self.raw_image  = None
+        self.background = background
 
         self.create_plot()
 
@@ -67,7 +68,8 @@ class ImagePlot():
         #
         # set main plot
         #
-        self.plot.setBackground('w')
+        self.plot.setBackground(self.background)
+        self.plot.getPlotItem().hideButtons()
         self.plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
         self.plot.setAspectLocked()
         self.plot.getPlotItem().hideAxis('bottom')

@@ -19,6 +19,7 @@ import os
 
 import sys
 import traceback
+from datetime import datetime
 # setup logging
 import logging
 
@@ -50,6 +51,7 @@ from class_map          import MapPlot
 from class_image        import ImagePlot
 from testClass          import testClass
 from class_config       import Config
+import theme
 
 
 #######################################################################################
@@ -95,6 +97,11 @@ class Window(QMainWindow, Ui_MainWindow):
         #
         self.setupUi(self)
         self.setWindowTitle(f"Coquille Explorer v{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
+        # modern layout (header, cards, status bar) built from the Designer widgets
+        theme.apply_window_skin(self)
+        self.status_timer = QTimer(self)
+        self.status_timer.setSingleShot(True)
+        self.status_timer.timeout.connect(self.update_status)
 
         # Enable antialias for prettier plots
         pg.setConfigOptions(antialias=True)
@@ -125,17 +132,19 @@ class Window(QMainWindow, Ui_MainWindow):
         self.update_table(self.db.data)
 
         # Instanciate map
-        self.map = MapPlot(self.plt_map)
+        self.map = MapPlot(self.plt_map, background=theme.MAP_BG, marker_color=theme.ACCENT)
+        self.map.position_changed = self.update_map_hint
         self.map.load_image(raw_image=self.db.get_map())
 
         # Instanciate image
-        self.image = ImagePlot(self.plt_image)
+        self.image = ImagePlot(self.plt_image, background=theme.PHOTO_BG)
 
         # instanciate test
         self.test = testClass(self)
 
-        # lock description section
-        self.lock_gui()
+        # nothing selected yet: lock description section
+        self.clear_fields()
+        self.set_mode("VIEW")
 
         # enable callback
         self.connect_callbacks()
@@ -232,53 +241,131 @@ class Window(QMainWindow, Ui_MainWindow):
         timer.start()
         loop.exec()
 
+    # fields the user can type in while editing (Variante is always computed by the app)
+    EDITABLE_FIELDS = ("desc_famille", "desc_espece", "desc_auteur", "desc_localite", "desc_stockage",
+                       "desc_taille", "desc_est_price", "desc_real_price", "desc_comment")
+
+    def _set_fields_editable(self, editable):
+        """
+        Toggle the description fields; their look comes from the [readOnly] stylesheet rules
+        """
+        self.btn_save.setEnabled(editable)
+        for name in self.EDITABLE_FIELDS:
+            widget = getattr(self, name)
+            widget.setReadOnly(not editable)
+            theme.repolish(widget)
+        self.desc_variante.setReadOnly(True)
+        self.desc_variante.setProperty("locked", editable)
+        theme.repolish(self.desc_variante)
+
     def lock_gui(self):
         """
         Deactivate gui sections
         """
-        self.btn_save.setEnabled(False)
-        self.desc_famille.setReadOnly(True)
-        self.desc_famille.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_espece.setReadOnly(True)
-        self.desc_espece.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_auteur.setReadOnly(True)
-        self.desc_auteur.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_localite.setReadOnly(True)
-        self.desc_localite.setStyleSheet('''QTextEdit{background-color: white; font-size: 10pt}''')
-        self.desc_taille.setReadOnly(True)
-        self.desc_taille.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_est_price.setReadOnly(True)
-        self.desc_est_price.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_real_price.setReadOnly(True)
-        self.desc_real_price.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
-        self.desc_comment.setReadOnly(True)
-        self.desc_comment.setStyleSheet('''QTextEdit{background-color: white; font-size: 10pt}''')
-        self.desc_variante.setReadOnly(True)
-        self.desc_variante.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
+        self._set_fields_editable(False)
 
     def unlock_gui(self):
         """
         Activate gui sections
         """
-        self.btn_save.setEnabled(True)
-        self.desc_famille.setReadOnly(False)
-        self.desc_famille.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_espece.setReadOnly(False)
-        self.desc_espece.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_auteur.setReadOnly(False)
-        self.desc_auteur.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_localite.setReadOnly(False)
-        self.desc_localite.setStyleSheet('''QTextEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_taille.setReadOnly(False)
-        self.desc_taille.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_est_price.setReadOnly(False)
-        self.desc_est_price.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_real_price.setReadOnly(False)
-        self.desc_real_price.setStyleSheet('''QLineEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_comment.setReadOnly(False)
-        self.desc_comment.setStyleSheet('''QTextEdit{background-color: rgb(255,229,204); font-size: 10pt}''')
-        self.desc_variante.setReadOnly(True)
-        self.desc_variante.setStyleSheet('''QLineEdit{background-color: white; font-size: 10pt}''')
+        self._set_fields_editable(True)
+
+    def set_mode(self, mode):
+        """
+        Switch between VIEW, EDIT and CREATE and update every mode-dependent visual
+        """
+        self.mode = mode
+        editing = mode in ("EDIT", "CREATE")
+        self._set_fields_editable(editing)
+
+        self.badge.setText({"VIEW": "Lecture", "EDIT": "Édition", "CREATE": "Nouvelle"}[mode])
+        self.badge.setProperty("mode", "edit" if editing else "view")
+        theme.repolish(self.badge)
+
+        for frame in (self.frame, self.frame_2):
+            frame.setProperty("editing", editing)
+            theme.repolish(frame)
+        self.btn_save.setVisible(editing)
+        self.btn_cancel_edit.setVisible(editing)
+        self.btn_editer.setEnabled(mode == "VIEW" and self.coquille_selected)
+        self.btn_delete_entry.setEnabled(mode == "VIEW" and self.coquille_selected)
+
+        if editing:
+            self.lbl_footer_hint.setText("Photo et carte : cliquez pour modifier.")
+        elif self.coquille_selected:
+            self.lbl_footer_hint.setText("Cliquez sur Modifier pour éditer cette fiche.")
+        else:
+            self.lbl_footer_hint.setText("Sélectionnez un coquillage dans la collection.")
+        self.update_map_hint(self.map.posx, self.map.posy)
+        self.update_photo_placeholder()
+        self.update_status()
+
+    def update_status(self, message=None, temporary=False):
+        """
+        Status bar: mode description, or a temporary confirmation message (4 s)
+        """
+        if temporary and message:
+            self.status_dot.setProperty("status", "ok")
+            self.status_text.setText(message)
+            self.status_timer.start(4000)
+        else:
+            self.status_timer.stop()
+            if self.mode == "EDIT":
+                self.status_dot.setProperty("status", "edit")
+                self.status_text.setText("Mode édition — modifications non enregistrées")
+            elif self.mode == "CREATE":
+                self.status_dot.setProperty("status", "edit")
+                self.status_text.setText("Nouvelle entrée — pas encore enregistrée")
+            else:
+                self.status_dot.setProperty("status", "ok")
+                self.status_text.setText(f"Prêt · {len(self.db.data)} coquillages dans la base")
+        theme.repolish(self.status_dot)
+
+    def update_map_hint(self, x, y):
+        """
+        Coordinates shown above the map (called by MapPlot when the position changes)
+        """
+        if not hasattr(self, "lbl_map_hint"):
+            return
+        editing = self.mode in ("EDIT", "CREATE")
+        if self.map.has_position(x, y):
+            coords = f"x {int(x)} · y {int(y)}"
+            self.lbl_map_hint.setText(f"Cliquez pour déplacer · {coords}" if editing else coords)
+        else:
+            self.lbl_map_hint.setText("Cliquez sur la carte pour placer" if editing else "Position non définie")
+
+    def update_photo_placeholder(self):
+        """
+        Text shown in the photo area when there is no image
+        """
+        editing = self.mode in ("EDIT", "CREATE")
+        self.lbl_photo_hint.setVisible(editing and self.image.raw_image is not None)
+        if self.image.raw_image is not None:
+            self.lbl_photo_empty.hide()
+            return
+        if self.mode in ("EDIT", "CREATE"):
+            self.lbl_photo_empty.setText("Cliquez ici pour ajouter une photo")
+        elif self.coquille_selected:
+            self.lbl_photo_empty.setText("Pas de photo")
+        else:
+            self.lbl_photo_empty.setText("")
+        self.lbl_photo_empty.show()
+
+    def update_description_header(self, data=None):
+        """
+        Card title: family (eyebrow), species (title) and variant of the displayed shell
+        """
+        if data is not None:
+            self.lbl_eyebrow.setText(self.as_text(data["Famille"]).upper())
+            self.lbl_title.setText(self.as_text(data["Espece"]))
+            self.lbl_title.setProperty("role", "title")
+            self.lbl_variant_hint.setText(f"Variante {self.as_text(data['Variante'])}")
+        else:
+            self.lbl_eyebrow.setText("")
+            self.lbl_title.setText("Nouvelle entrée" if self.mode == "CREATE" else "Aucune sélection")
+            self.lbl_title.setProperty("role", "titleEmpty")
+            self.lbl_variant_hint.setText("")
+        theme.repolish(self.lbl_title)
 
     def connect_callbacks(self):
         """
@@ -292,8 +379,9 @@ class Window(QMainWindow, Ui_MainWindow):
         self.search_espece.textChanged.connect(self.filter_db)
         self.table.cellClicked.connect(self.table_clicked)
         self.btn_editer.clicked.connect(self.edit_entry)
-        #self.btn_cancel_edit.clicked.connect(self.edit_entry)
+        self.btn_cancel_edit.clicked.connect(self.edit_entry)
         self.btn_save.clicked.connect(self.edit_entry)
+        self.btn_backup.clicked.connect(self.backup_db)
         self.btn_new_entry.clicked.connect(self.edit_entry)
         self.btn_delete_entry.clicked.connect(self.display_warning_delete)
         # images
@@ -327,7 +415,11 @@ class Window(QMainWindow, Ui_MainWindow):
         update = self.db.summary["last_updated"].values[0]
 
         self.lbl_version.setText(f"{major}.{minor}")
-        self.lbl_maj.setText(update)
+        try:
+            update = datetime.strptime(str(update), "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            pass
+        self.lbl_maj.setText(str(update))
         self.lbl_num_entries.setText(str(len(self.db.data)))
 
     def update_table(self, data):
@@ -340,10 +432,13 @@ class Window(QMainWindow, Ui_MainWindow):
         numcols = 3
         self.table.setRowCount(numrows)
         self.table.setColumnCount(numcols)
+        italic = QtGui.QFont(self.table.font())
+        italic.setItalic(True)     # species names are written in italics
         for index, (_, row) in enumerate(data.iterrows()):
             entry_id = int(row["Id"])
             famille  = QTableWidgetItem(str(row["Famille"]))
             espece   = QTableWidgetItem(str(row["Espece"]))
+            espece.setFont(italic)
             variante = QTableWidgetItem()
             variante.setData(Qt.DisplayRole, int(row["Variante"]))   # numeric sort (2 < 10)
             # store the db Id in every cell so a click never depends on the displayed text
@@ -353,7 +448,14 @@ class Window(QMainWindow, Ui_MainWindow):
             self.table.setItem(index, 1, espece)
             self.table.setItem(index, 2, variante)
         self.table.setSortingEnabled(True)
-        self.lbl_search_results.setText(str(len(data)))
+        count = len(data)
+        self.lbl_search_results.setText(f"{count} résultat{'s' if count > 1 else ''}")
+        # keep the displayed shell highlighted after a reload / filter
+        if self.selected_coquille_index is not None:
+            for r in range(self.table.rowCount()):
+                if self.table.item(r, 0).data(Qt.UserRole) == self.selected_coquille_index:
+                    self.table.selectRow(r)
+                    break
 
     def filter_db(self):
         """
@@ -370,10 +472,6 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         table has been clicked
         """
-        # relock gui
-        self.lock_gui()
-        self.mode = "VIEW"
-
         item = self.table.item(row, 0)
         if item is None or item.data(Qt.UserRole) is None:
             return
@@ -387,6 +485,7 @@ class Window(QMainWindow, Ui_MainWindow):
         logger.info("Displaying item: Famille: %s, Espece: %s, Variante: %s, Id %s",
                     coquillage["Famille"], coquillage["Espece"], coquillage["Variante"], entry_id)
         self.fill_decription_from_table(coquillage)
+        self.set_mode("VIEW")
 
     def clear_selection(self):
         """
@@ -396,8 +495,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.selected_coquille_index = None
         self.mode = "VIEW"
         self.clear_fields()
-        self.lock_gui()
         self.table.clearSelection()
+        self.set_mode("VIEW")
 
     def reload_db(self):
         """
@@ -427,6 +526,7 @@ class Window(QMainWindow, Ui_MainWindow):
             self.reload_db()
         # the deleted shell must not stay selected
         self.clear_selection()
+        self.update_status("Fiche supprimée", temporary=True)
 
     #--------------------------------------------------
     #              Description
@@ -467,6 +567,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_variante.setText(self.as_text(data["Variante"]))
         self.desc_auteur.setText(self.as_text(data["Auteur"]))
         self.desc_localite.setText(self.as_text(data["Localite"]))
+        self.desc_stockage.setText(self.as_text(data["Stockage"]))
         self.desc_taille.setText(self.as_text(data["Taille"]))
         self.desc_est_price.setText(self.as_text(data["Prix_est"]))
         self.desc_real_price.setText(self.as_text(data["Prix_rel"]))
@@ -482,6 +583,7 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # Update position
         self.map.update_position(x=self.as_float(data["map_x"]), y=self.as_float(data["map_y"]))
+        self.update_description_header(data)
 
     def show_entry(self, entry_id):
         """
@@ -502,26 +604,36 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # Edit only applies to the displayed shell, never in the middle of a creation
         if name == "btn_editer" and self.coquille_selected and self.mode == "VIEW":
-            self.mode = "EDIT"
-            self.unlock_gui()
+            self.set_mode("EDIT")
             logger.info("Entering mode %s for Id %s", self.mode, self.selected_coquille_index)
 
         if name == "btn_new_entry":
-            self.mode = "CREATE"
             # the previously displayed shell is no longer the target of Edit/Delete
             self.coquille_selected = False
             self.selected_coquille_index = None
             self.table.clearSelection()
-            self.unlock_gui()
+            self.mode = "CREATE"
             self.clear_fields()
+            self.set_mode("CREATE")
+            self.desc_famille.setFocus()
             logger.info("Entering mode %s", self.mode)
 
         if name == "btn_cancel_edit":
-            self.mode = "VIEW"
-            self.lock_gui()
+            self.cancel_edit()
 
         if name == "btn_save":
             self.save_entry()
+
+    def cancel_edit(self):
+        """
+        Leave EDIT/CREATE without saving: restore the displayed shell from the db
+        """
+        logger.info("Cancel %s", self.mode)
+        if self.mode == "EDIT" and self.selected_coquille_index is not None:
+            self.show_entry(self.selected_coquille_index)   # reverts fields, image and position
+            self.set_mode("VIEW")
+        else:
+            self.clear_selection()
 
     def save_entry(self):
         """
@@ -533,6 +645,7 @@ class Window(QMainWindow, Ui_MainWindow):
             "Id"        : self.selected_coquille_index,
             "Auteur"    : self.desc_auteur.text(),
             "Localite"  : self.desc_localite.toPlainText(),
+            "Stockage"  : self.desc_stockage.text(),
             "Taille"    : self.desc_taille.text(),
             "Commentaire": self.desc_comment.toPlainText(),
             "Prix_est"  : self.desc_est_price.text(),
@@ -568,12 +681,12 @@ class Window(QMainWindow, Ui_MainWindow):
             self.display_error(str(error))
             return
 
-        self.mode = "VIEW"
-        self.lock_gui()
-
         # reload db and display the saved shell (variant may have changed)
+        self.mode = "VIEW"
         self.reload_db()
         self.show_entry(saved_id)
+        self.set_mode("VIEW")
+        self.update_status("Fiche enregistrée", temporary=True)
         self.display_info("Entry Saved")
 
     def clear_fields(self):
@@ -588,10 +701,12 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_comment.clear()
         self.desc_real_price.clear()
         self.desc_est_price.clear()
+        self.desc_stockage.clear()
         self.desc_taille.clear()
         self.image.clear_image()
         self.image_changed = False
         self.map.update_position(0,0)
+        self.update_description_header(None)
 
     #--------------------------------------------------
     #              Images
@@ -615,6 +730,7 @@ class Window(QMainWindow, Ui_MainWindow):
                     self.image_changed = True
                 else:
                     self.display_error(f"Cannot open image {filename}")
+                self.update_photo_placeholder()
         else:
             pass
 
@@ -650,8 +766,7 @@ class Window(QMainWindow, Ui_MainWindow):
         if filename != "":
             self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
                               target = filename)
-        else:
-            pass
+            self.update_status("Base sauvegardée", temporary=True)
 
 
 
@@ -679,7 +794,7 @@ if __name__ == "__main__":
 
     try:
         app = QApplication(sys.argv)
-        app.setStyle('Breeze')
+        theme.apply_app_theme(app)
         win = Window()
         win.showMaximized()
         sys.exit(app.exec())

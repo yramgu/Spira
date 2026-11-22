@@ -27,7 +27,8 @@ except ImportError:
 
 try:
     from PyQt5 import QtWidgets
-    from PyQt5.QtCore import QRect
+    from PyQt5.QtCore import QRect, QRectF
+    from PyQt5.QtGui import QPainterPath, QTransform
 except ImportError:
     logger.exception("pyQT5 import failed. Version 5.15.9 verified to work")
     os._exit(0)
@@ -55,8 +56,23 @@ except ImportError:
 #
 #--------------------------------------------------------------------------------------------
 
+def pin_symbol():
+    """
+    Map-pin marker for pyqtgraph: the tip is at (0, 0) so the pin points at the position.
+    Symbol coordinates must fit in [-0.5, 0.5] (y grows downwards).
+    """
+    path = QPainterPath()
+    path.moveTo(0, 0)
+    path.cubicTo(-0.15, -0.25, -0.38, -0.45, -0.38, -0.68)
+    path.arcTo(QRectF(-0.38, -1.06, 0.76, 0.76), 180, -180)
+    path.cubicTo(0.38, -0.45, 0.15, -0.25, 0, 0)
+    path.closeSubpath()
+    path.addEllipse(QRectF(-0.14, -0.82, 0.28, 0.28))   # hole in the head of the pin
+    return QTransform().scale(0.47, 0.47).map(path)
+
+
 class MapPlot():
-    def __init__(self, plot_widget):
+    def __init__(self, plot_widget, background='w', marker_color='r'):
         """
         Display world map
         """
@@ -66,6 +82,10 @@ class MapPlot():
         self.image_size_y   = 0
         self.posx           = 0
         self.posy           = 0
+        self.background     = background
+        self.marker_color   = marker_color
+        # optional callback(x, y) called whenever the position changes
+        self.position_changed = None
 
         self.create_plot()
 
@@ -76,19 +96,20 @@ class MapPlot():
         #
         # set main plot
         #
-        self.plot.setBackground('w')
+        self.plot.setBackground(self.background)
         self.plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
         self.plot.setAspectLocked()
         self.plot.getPlotItem().hideAxis('bottom')
         self.plot.getPlotItem().hideAxis('left')
+        self.plot.getPlotItem().hideButtons()
         #
         # create scatter plot to display probe position
         #
         self.position = pg.ScatterPlotItem()
-        self.position.setSymbol('x')
-        self.position.setSize(20)
-        self.position.setPen('r')
-        self.position.setBrush('r')
+        self.position.setSymbol(pin_symbol())
+        self.position.setSize(64)
+        self.position.setPen(pg.mkPen('w', width=1.5))
+        self.position.setBrush(pg.mkBrush(self.marker_color))
         self.position.setZValue(1)
         self.position.setData(x=[0],y=[0])
         self.plot.addItem(self.position)
@@ -112,13 +133,26 @@ class MapPlot():
         self.image_size_x = img_pil.size[0]
         self.image_size_y = img_pil.size[1]
 
+    @staticmethod
+    def has_position(x, y):
+        """
+        True if (x, y) is a real position ((0, 0) is the "not set" value)
+        """
+        return not (x == 0 and y == 0)
+
     def update_position(self, x, y):
         """
         Set currently known probe position
         """
-        self.position.setData(x=[x],y=[y])
+        # (0, 0) means "no position": hide the pin instead of drawing it in the corner
+        if self.has_position(x, y):
+            self.position.setData(x=[x],y=[y])
+        else:
+            self.position.setData(x=[],y=[])
         self.posx = x
         self.posy = y
+        if self.position_changed is not None:
+            self.position_changed(x, y)
 
     """ def high_res_mode(self, roi, heatmap, x, y, z):
 
