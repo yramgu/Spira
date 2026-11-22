@@ -55,6 +55,10 @@ from class_config       import Config
 from class_viewer       import PhotoViewer
 import class_print
 import class_export
+import class_stats
+import class_search
+import class_backup
+import shutil
 import geo
 import theme
 
@@ -104,7 +108,7 @@ class Window(QMainWindow, Ui_MainWindow):
         # set UI
         #
         self.setupUi(self)
-        self.setWindowTitle(f"Coquille Explorer v{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
+        self.setWindowTitle(f"Spira v{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
         # modern layout (header, cards, status bar) built from the Designer widgets
         theme.apply_window_skin(self)
         self.status_timer = QTimer(self)
@@ -135,6 +139,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.image_changed = False
         # field values when edit/create started, to detect unsaved changes
         self.edit_snapshot = None
+        # Outils > Recherche avancée criteria applied to the list ({} = none)
+        self.advanced_criteria = {}
 
         # automatic backup of the db before anything touches it
         db_path = self.config.path + "/database/" + self.user_config["db"]
@@ -236,7 +242,7 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         msg = QMessageBox()
         msg.setIconPixmap(QtGui.QPixmap(self.icon))
-        msg.setText(f"(c) Y.RAMGULAM - 2024 \n Coquille Explorer V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
+        msg.setText(f"(c) Y.RAMGULAM - 2024 \n Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
         msg.setWindowTitle("About")
         msg.exec_()
 
@@ -466,6 +472,12 @@ class Window(QMainWindow, Ui_MainWindow):
         self.btn_print.clicked.connect(self.print_entry)
         self.action_print.triggered.connect(self.print_entry)
         self.action_export.triggered.connect(self.export_excel)
+        self.action_stats.triggered.connect(self.open_stats)
+        self.action_search.triggered.connect(self.open_advanced_search)
+        self.action_catalogue.triggered.connect(self.print_catalogue)
+        self.action_restore.triggered.connect(self.restore_backup)
+        self.action_backups_folder.triggered.connect(self.open_backups_folder)
+        self.btn_clear_search.clicked.connect(self.clear_advanced_search)
         self.btn_undo.clicked.connect(self.undo_delete)
         self.btn_new_entry.clicked.connect(self.edit_entry)
         self.btn_delete_entry.clicked.connect(self.display_warning_delete)
@@ -546,12 +558,15 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         filter db results based on search
         """
-        self.db.subset_data = self.db.data
-        self.db.subset_data = self.db.data[self.db.data["Famille"].str.upper().str.startswith(self.search_famille.text().upper())
-                                           &
-                                           self.db.data["Espece"].str.upper().str.startswith(self.search_espece.text().upper())]
-        self.db.subset_data = self.db.subset_data.reset_index(drop=True)
+        data = self.db.data
+        mask = (data["Famille"].str.upper().str.startswith(self.search_famille.text().upper())
+                &
+                data["Espece"].str.upper().str.startswith(self.search_espece.text().upper()))
+        if self.advanced_criteria:
+            mask &= class_search.filter_mask(data, self.advanced_criteria, self.db.ids_with_image())
+        self.db.subset_data = data[mask].reset_index(drop=True)
         self.update_table(self.db.subset_data)
+        self.update_search_banner()
 
     def table_clicked(self, row, col):
         """
@@ -928,6 +943,206 @@ class Window(QMainWindow, Ui_MainWindow):
         self.menuFile.insertAction(self.actionBackup_Database, self.action_export)
         self.menuFile.insertSeparator(self.actionBackup_Database)
 
+        # Outils menu, between Fichier and À propos
+        self.menuTools = QtWidgets.QMenu("Outils", self.menubar)
+        self.menubar.insertMenu(self.menuAbout.menuAction(), self.menuTools)
+        self.action_stats = QtWidgets.QAction(theme.svg_icon("chart", theme.INK), "Statistiques…", self)
+        self.action_search = QtWidgets.QAction(theme.svg_icon("search", theme.INK), "Recherche avancée…", self)
+        self.action_search.setShortcut(QtGui.QKeySequence.Find)
+        self.action_catalogue = QtWidgets.QAction(theme.svg_icon("book", theme.INK), "Imprimer le catalogue…", self)
+        self.action_restore = QtWidgets.QAction(theme.svg_icon("restore", theme.INK), "Restaurer une sauvegarde…", self)
+        self.action_backups_folder = QtWidgets.QAction(theme.svg_icon("folder", theme.INK), "Ouvrir le dossier des sauvegardes", self)
+        self.menuTools.addAction(self.action_stats)
+        self.menuTools.addAction(self.action_search)
+        self.menuTools.addAction(self.action_catalogue)
+        self.menuTools.addSeparator()
+        self.menuTools.addAction(self.action_restore)
+        self.menuTools.addAction(self.action_backups_folder)
+
+    def open_stats(self):
+        """
+        Outils > Statistiques: overview of the whole collection
+        """
+        stats = class_stats.compute_stats(self.db.data.to_dict("records"), self.db.ids_with_image())
+        self.stats_dialog = class_stats.StatsDialog(stats, self.config.path + "/ui/world_map.json", self)
+        self.stats_dialog.family_selected.connect(self.show_family)
+        self.stats_dialog.entry_selected.connect(self.show_entry_from_stats)
+        self.stats_dialog.exec_()
+
+    def show_family(self, famille):
+        """
+        Filter the collection on one family (from the statistics window)
+        """
+        self.advanced_criteria = {}
+        self.search_espece.clear()
+        self.search_famille.setText(famille)
+        self.update_status(f"Collection filtrée sur la famille {famille}", temporary=True)
+
+    def show_entry_from_stats(self, entry_id):
+        """
+        Display one shell (from the statistics window)
+        """
+        if not self.confirm_leave_edit():
+            return
+        self.advanced_criteria = {}
+        self.search_famille.clear()
+        self.search_espece.clear()
+        self.filter_db()
+        self.show_entry(entry_id)
+        self.set_mode("VIEW")
+        self.reselect_current()
+
+    #--------------------------------------------------
+    #             Outils: advanced search
+    #--------------------------------------------------
+
+    def open_advanced_search(self):
+        """
+        Outils > Recherche avancée: one input per field, applied to the list
+        """
+        dialog = class_search.AdvancedSearchDialog(self.db.data, self.db.ids_with_image(), self.advanced_criteria, self)
+        self.search_dialog = dialog
+        if dialog.exec_() != QtWidgets.QDialog.Accepted:
+            return
+        self.advanced_criteria = dialog.criteria()
+        self.filter_db()
+        if self.advanced_criteria:
+            self.update_status(f"Recherche avancée : {len(self.db.subset_data)} résultat(s)", temporary=True)
+
+    def clear_advanced_search(self):
+        self.advanced_criteria = {}
+        self.filter_db()
+        self.update_status("Recherche avancée effacée", temporary=True)
+
+    def update_search_banner(self):
+        """
+        Banner in the collection card while an advanced search is active
+        """
+        if not hasattr(self, "search_banner"):
+            return
+        if self.advanced_criteria:
+            self.search_banner_text.setText(f"Recherche avancée : {class_search.describe(self.advanced_criteria)}")
+            self.search_banner.show()
+        else:
+            self.search_banner.hide()
+
+    def list_is_filtered(self):
+        return bool(self.advanced_criteria or self.search_famille.text() or self.search_espece.text())
+
+    def filter_note(self):
+        """
+        Text describing the current list filters (for the printed catalogue)
+        """
+        parts = []
+        if self.search_famille.text():
+            parts.append(f"famille « {self.search_famille.text()}… »")
+        if self.search_espece.text():
+            parts.append(f"espèce « {self.search_espece.text()}… »")
+        if self.advanced_criteria:
+            parts.append(class_search.describe(self.advanced_criteria))
+        return " · ".join(parts)
+
+    #--------------------------------------------------
+    #             Outils: catalogue
+    #--------------------------------------------------
+
+    def print_catalogue(self):
+        """
+        Outils > Imprimer le catalogue: the whole collection (or the listed shells) with photos
+        """
+        rows, note = self.db.data, ""
+        if self.list_is_filtered() and len(self.db.subset_data) != len(self.db.data):
+            msg = QMessageBox(self)
+            msg.setIcon(QMessageBox.Question)
+            msg.setWindowTitle("Imprimer le catalogue")
+            msg.setText("La liste affiche une sélection. Que voulez-vous imprimer ?")
+            msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+            msg.button(QMessageBox.Yes).setText(f"Toute la collection ({len(self.db.data)})")
+            msg.button(QMessageBox.No).setText(f"La liste affichée ({len(self.db.subset_data)})")
+            msg.button(QMessageBox.Cancel).setText("Annuler")
+            answer = msg.exec_()
+            if answer == QMessageBox.Cancel:
+                return
+            if answer == QMessageBox.No:
+                rows, note = self.db.subset_data, self.filter_note()
+        rows = rows.sort_values(by=["Famille", "Espece", "Variante"]).to_dict("records")
+        if not rows:
+            self.display_info("La collection est vide : rien à imprimer.")
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            thumbnails = {int(r["Id"]): class_print.make_thumbnail(self.db.get_image(int(r["Id"]))) for r in rows}
+            document = class_print.build_catalogue(rows, thumbnails, note)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.catalogue_document = document
+        class_print.print_preview(document, self)
+
+    #--------------------------------------------------
+    #             Outils: backups
+    #--------------------------------------------------
+
+    def open_backups_folder(self):
+        """
+        Show the automatic backups in the Windows file explorer
+        """
+        folder = class_backup.backups_folder(self.db.path)
+        os.makedirs(folder, exist_ok=True)
+        QtGui.QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def restore_backup(self):
+        """
+        Outils > Restaurer une sauvegarde. The current collection is saved first,
+        so a restore can itself be undone.
+        """
+        if not self.confirm_leave_edit():
+            return
+        dialog = class_backup.RestoreDialog(class_backup.list_backups(self.db.path), len(self.db.data), self)
+        self.restore_dialog = dialog
+        if dialog.exec_() != QtWidgets.QDialog.Accepted or not dialog.chosen_path:
+            return
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Warning)
+        msg.setWindowTitle("Restaurer une sauvegarde")
+        msg.setText(f"Remplacer la collection actuelle ({len(self.db.data)} coquillages) "
+                    f"par cette sauvegarde ({dialog.chosen_count} coquillages) ?")
+        msg.setInformativeText("La collection actuelle sera d'abord sauvegardée : vous pourrez la retrouver "
+                               "dans Outils > Restaurer une sauvegarde.")
+        msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
+        msg.setDefaultButton(QMessageBox.Cancel)
+        msg.button(QMessageBox.Ok).setText("Restaurer")
+        msg.button(QMessageBox.Cancel).setText("Annuler")
+        if msg.exec_() != QMessageBox.Ok:
+            return
+
+        db_path = self.db.path
+        safety = class_backup.safety_copy_path(db_path)
+        try:
+            os.makedirs(os.path.dirname(safety), exist_ok=True)
+            self.db.close()
+            shutil.copy2(db_path, safety)
+            shutil.copy2(dialog.chosen_path, db_path)
+            self.db.open_db(db_path)            # upgrades an older backup if needed
+        except (OSError, DbError) as error:
+            logger.exception("Restore failed")
+            # put the collection back as it was
+            try:
+                if os.path.exists(safety):
+                    shutil.copy2(safety, db_path)
+                self.db.open_db(db_path)
+            except (OSError, DbError):
+                logger.exception("Could not reopen the collection after a failed restore")
+            self.display_error(f"La restauration a échoué :\n{error}")
+            return
+        logger.info("Restored %s (current collection saved as %s)", dialog.chosen_path, safety)
+        self.expire_undo()
+        self.advanced_criteria = {}
+        self.search_famille.clear()
+        self.search_espece.clear()
+        self.reload_db()
+        self.clear_selection()
+        self.update_status(f"Sauvegarde restaurée : {len(self.db.data)} coquillages", temporary=True)
+
     def print_entry(self):
         """
         Print preview of the displayed shell (print, or save as PDF with "Microsoft Print to PDF")
@@ -1005,7 +1220,7 @@ if __name__ == "__main__":
     logger.addHandler(ch)
 
     logger.info("**********************************************")
-    logger.info("*              Coquille Explorer             *")
+    logger.info("*                    Spira                   *")
     logger.info("*              Y.Ramgulam - 2024             *")
     logger.info("*                    V%s.%s                    *"%(VERSION_MAJOR, VERSION_MINOR))
     logger.info("**********************************************\n")

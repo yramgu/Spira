@@ -81,10 +81,16 @@ def pin_symbol():
     return QTransform().scale(0.47, 0.47).map(path)
 
 
+_LAND_CACHE = {}
+
+
 def load_land_path(map_file):
     """
     One QPainterPath with every land ring of the map file, already projected
+    (cached: the statistics window reuses the path built for the main window)
     """
+    if map_file in _LAND_CACHE:
+        return _LAND_CACHE[map_file]
     with open(map_file, encoding="utf-8") as f:
         rings = json.load(f)["rings"]
     xs, ys = [], []
@@ -96,6 +102,7 @@ def load_land_path(map_file):
         ys.extend((y, [np.nan]))
     path = pg.arrayToQPath(np.concatenate(xs), np.concatenate(ys), connect="finite")
     path.setFillRule(Qt.OddEvenFill)
+    _LAND_CACHE[map_file] = (path, len(rings))
     return path, len(rings)
 
 
@@ -135,9 +142,12 @@ class MapPlot():
         self.plot.setMenuEnabled(False)          # double-click resets the view instead
         view = self.plot.getViewBox()
         view.setMouseMode(pg.ViewBox.RectMode)
-        _, y_min = geo.project(0, -geo.LAT_LIMIT)
-        _, y_max = geo.project(0, geo.LAT_LIMIT)
-        view.setLimits(xMin=-200, xMax=200, yMin=y_min - 5, yMax=y_max + 5, minXRange=2, minYRange=1)
+        # generous limits (ocean around the world) so the fitted view is never clamped
+        view.setLimits(xMin=-400, xMax=400, yMin=-220, yMax=220, minXRange=2, minYRange=1)
+        # keep showing the whole world when the widget is resized, until the user zooms
+        self.fit_on_resize = True
+        view.sigRangeChangedManually.connect(self._user_zoomed)
+        view.sigResized.connect(self._resized)
         #
         # marker showing the shell position
         #
@@ -179,13 +189,47 @@ class MapPlot():
             self.plot.addItem(label)
         self.reset_view()
 
+    def set_points(self, positions):
+        """
+        Show many positions at once as dots (statistics map); positions = [(lon, lat), ...]
+        """
+        if not hasattr(self, "points"):
+            self.points = pg.ScatterPlotItem(symbol="o", size=9, pen=pg.mkPen("w", width=2),
+                                             brush=pg.mkBrush(self.marker_color))
+            self.points.setZValue(9)
+            self.plot.addItem(self.points)
+        xy = [geo.project(lon, lat) for lon, lat in positions]
+        self.points.setData(x=[p[0] for p in xy], y=[p[1] for p in xy])
+
+    def _user_zoomed(self, *args):
+        self.fit_on_resize = False
+
+    def _resized(self, *args):
+        if self.fit_on_resize:
+            self.reset_view()
+
     def reset_view(self):
         """
         Zoom out to show the whole world
         """
+        self.fit_on_resize = True
         _, y0 = geo.project(0, DEFAULT_LAT_RANGE[0])
         _, y1 = geo.project(0, DEFAULT_LAT_RANGE[1])
-        self.plot.getViewBox().setRange(xRange=(-180, 180), yRange=(y0, y1), padding=0.01)
+        x0, x1 = -180.0, 180.0
+        # pyqtgraph's aspect lock crops the axis that does not fit: widen the other axis
+        # ourselves so the whole world stays visible whatever the widget proportions
+        view = self.plot.getViewBox()
+        width, height = view.width(), view.height()
+        if width > 0 and height > 0:
+            world_ratio = (x1 - x0) / (y1 - y0)
+            ratio = width / height
+            if ratio > world_ratio:             # wide widget: add ocean left and right
+                extra = ((y1 - y0) * ratio - (x1 - x0)) / 2
+                x0, x1 = x0 - extra, x1 + extra
+            else:                               # tall widget: add ocean above and below
+                extra = ((x1 - x0) / ratio - (y1 - y0)) / 2
+                y0, y1 = y0 - extra, y1 + extra
+        view.setRange(xRange=(x0, x1), yRange=(y0, y1), padding=0.01)
 
     def view_to_lonlat(self, x, y):
         """

@@ -91,7 +91,12 @@ ICONS = {
     "close":    '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
     "print":    '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     "undo":     '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    "chart":    '<path d="M4 20h16"/><path d="M7 16V10"/><path d="M12 16V5"/><path d="M17 16v-4"/>',
     "table":    '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 10v10"/>',
+    "restore":  '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    "folder":   '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    "book":     '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
+    "filter":   '<path d="M4 5h16l-6 8v5l-4 2v-7Z"/>',
 }
 
 
@@ -220,6 +225,25 @@ QPushButton[variant="danger"]:hover {{ background: {DANGER_TINT}; border-color: 
 QPushButton[variant="danger"]:disabled {{ color: {DISABLED_TEXT}; background: {SURFACE_ALT}; border-color: {BORDER}; }}
 QPushButton#btn_new_entry, QPushButton#btn_editer, QPushButton#btn_delete_entry {{ padding: 0px 6px; }}
 QLabel#photoEmpty {{ color: #9FB0AD; font-size: 11pt; }}
+
+/* ---------- drop-down lists ---------- */
+QComboBox {{
+    background: {SURFACE}; border: 1px solid {BORDER_STRONG}; border-radius: 8px;
+    padding: 7px 10px; min-height: 22px;
+}}
+QComboBox:hover {{ border-color: #AEBBB8; }}
+QComboBox:focus {{ border-color: {ACCENT}; }}
+QComboBox::drop-down {{ border: none; width: 26px; }}
+QComboBox QAbstractItemView {{
+    background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 8px; padding: 4px;
+    selection-background-color: {ACCENT_TINT}; selection-color: {ACCENT}; outline: 0;
+}}
+
+/* ---------- advanced search banner (collection card) ---------- */
+QFrame#searchBanner {{ background: {ACCENT_TINT}; border-radius: 8px; }}
+QLabel#searchBannerText {{ color: {ACCENT_HOVER}; font-size: 9pt; }}
+QPushButton#btn_clear_search {{ min-height: 26px; padding: 0px 10px; border-radius: 6px; font-size: 9pt;
+                                color: {ACCENT_HOVER}; border-color: {ACCENT}; background: {SURFACE}; }}
 QPushButton#btn_undo {{ min-height: 24px; padding: 0px 10px; border-radius: 6px; color: {ACCENT};
                         border-color: {ACCENT}; background: {ACCENT_TINT}; font-weight: 600; font-size: 9pt; }}
 QPushButton#btn_undo:hover {{ background: {SURFACE}; }}
@@ -380,7 +404,7 @@ def apply_window_skin(w):
     logo.setAlignment(Qt.AlignCenter)
     logo.setPixmap(svg_pixmap("shell", SURFACE, 20, 1.8))
     hbox.addWidget(logo)
-    hbox.addWidget(_label("Coquille Explorer", "appTitle"))
+    hbox.addWidget(_label("Spira", "appTitle"))
     hbox.addWidget(_label(f"v{w.VERSION_MAJOR}.{w.VERSION_MINOR}", "muted"))
     hbox.addSpacing(8)
 
@@ -389,7 +413,7 @@ def apply_window_skin(w):
     w.menuFile.setTitle("Fichier")
     w.menuAbout.setTitle("À propos")
     w.actionBackup_Database.setText("Sauvegarder la base…")
-    w.actionAbout.setText("À propos de Coquille Explorer")
+    w.actionAbout.setText("À propos de Spira")
     hbox.addWidget(w.menubar)
     hbox.addStretch(1)
 
@@ -454,6 +478,25 @@ def apply_window_skin(w):
         edit.setClearButtonEnabled(True)
         edit.addAction(svg_icon("search", MUTED), QLineEdit.LeadingPosition)
         left.addLayout(_field(label, edit))
+
+    # shown while an advanced search filters the list, so it is never forgotten
+    w.search_banner = QFrame()
+    w.search_banner.setObjectName("searchBanner")
+    banner = QHBoxLayout(w.search_banner)
+    banner.setContentsMargins(10, 6, 6, 6)
+    banner.setSpacing(8)
+    banner_icon = QLabel()
+    banner_icon.setPixmap(svg_pixmap("filter", ACCENT_HOVER, 14))
+    banner.addWidget(banner_icon, 0, Qt.AlignTop)
+    w.search_banner_text = _label("", name="searchBannerText")
+    w.search_banner_text.setWordWrap(True)
+    banner.addWidget(w.search_banner_text, 1)
+    w.btn_clear_search = QPushButton("Effacer")
+    w.btn_clear_search.setObjectName("btn_clear_search")
+    w.btn_clear_search.setCursor(Qt.PointingHandCursor)
+    banner.addWidget(w.btn_clear_search, 0, Qt.AlignVCenter)
+    w.search_banner.hide()
+    left.addWidget(w.search_banner)
 
     table = w.table
     _unlimit(table)

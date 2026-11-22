@@ -143,6 +143,12 @@ class Db():
         row = self.db.execute("SELECT map FROM Map").fetchone()
         return row[0] if row is not None else None
 
+    def ids_with_image(self):
+        """
+        Ids of the shells that have a photo
+        """
+        return [row[0] for row in self.db.execute("SELECT Id FROM Images WHERE Image IS NOT NULL").fetchall()]
+
     def get_image(self, entry_id):
         """
         Get the image of the shell with the given Id, or None if it has none

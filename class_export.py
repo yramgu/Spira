@@ -50,7 +50,7 @@ COLLECTION_COLUMNS = [
 HEADER_FILL = "F8EDE6"      # theme.ACCENT_TINT
 
 
-def _as_number(value):
+def as_number(value):
     """
     "32.0" / "32,5" / 3 -> float/int, anything else -> None
     """
@@ -100,7 +100,7 @@ def write_xlsx(path, rows, columns=COLLECTION_COLUMNS, sheet_name="Collection"):
         values = []
         for _, key, _, kind in columns:
             value = row.get(key)
-            number = _as_number(value) if kind == "number" else None
+            number = as_number(value) if kind == "number" else None
             values.append(number if number is not None else _as_text(value))
         sheet.append(values)
         for (_, _, _, kind), cell in zip(columns, sheet[sheet.max_row]):
