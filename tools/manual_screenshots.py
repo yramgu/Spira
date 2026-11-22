@@ -180,7 +180,7 @@ def render_pages(document, pages=1):
     Printed pages of a sheet (QTextDocument) or catalogue as an image, on a grey desk
     """
     from PyQt5.QtGui import QImage
-    from PyQt5.QtCore import QSizeF
+    from PyQt5.QtCore import QPointF, QSizeF
     count = 8
     desk = 28
     image = QImage(PAGE_W + 2 * desk, desk + count * (PAGE_H + ImagePages.GAP), QImage.Format_RGB32)
@@ -194,8 +194,13 @@ def render_pages(document, pages=1):
         painter.fillRect(QRect(desk, top, PAGE_W, PAGE_H), QColor("white"))
     painter.translate(desk + MARGIN_X, desk + MARGIN_Y)
     if hasattr(document, "drawContents"):            # print sheet (QTextDocument), one page
-        document.setPageSize(QSizeF(PAGE_W - 2 * MARGIN_X, PAGE_H - 2 * MARGIN_Y))
-        document.drawContents(painter, QRectF(0, 0, PAGE_W - 2 * MARGIN_X, PAGE_H - 2 * MARGIN_Y))
+        # laid out in layout pixels, as class_print._print does, then scaled to 96 dpi
+        import class_print
+        k = class_print.layout_dpi() / 96
+        page = QSizeF((PAGE_W - 2 * MARGIN_X) * k, (PAGE_H - 2 * MARGIN_Y) * k)
+        document.setPageSize(page)
+        painter.scale(1 / k, 1 / k)
+        document.drawContents(painter, QRectF(QPointF(0, 0), page))
     else:                                            # catalogue
         document._paint(painter, ImagePages(painter))
     painter.end()

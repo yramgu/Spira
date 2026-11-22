@@ -18,8 +18,9 @@ from datetime import datetime
 import logging
 logger = logging.getLogger(__name__)
 
-from PyQt5.QtCore import Qt, QPointF, QRectF, QUrl
-from PyQt5.QtGui import QColor, QFont, QFontMetricsF, QPageSize, QPainter, QPen, QTextDocument
+from PyQt5.QtCore import Qt, QCoreApplication, QPointF, QRectF, QSizeF, QUrl
+from PyQt5.QtGui import (QColor, QFont, QFontMetricsF, QGuiApplication, QPageSize, QPainter, QPen,
+                         QTextDocument)
 from PyQt5.QtPrintSupport import QPrinter, QPrintPreviewDialog
 
 import geo
@@ -43,6 +44,24 @@ SHEET_FIELDS = [
 
 PHOTO_URL = QUrl("sheet://photo")
 MAP_URL   = QUrl("sheet://map")
+# printed map size (document pixels, 96 per inch): the full printable width of an A4 page
+# (174 mm, see make_printer), height capped so the sheet stays on one page
+MAP_WIDTH = 650
+MAP_MAX_HEIGHT = 300
+PHOTO_MAX_HEIGHT = 280          # photo height with a map (~7.4 cm), 380 without
+DETAILS_PT = 9                  # font size of the details table (labels and values)
+
+
+def layout_dpi():
+    """
+    Pixels per inch of a QTextDocument's layout (Qt's default dpi: the screen's logical dpi,
+    e.g. 120 with Windows display scaling at 125%). Font point sizes are converted with it,
+    while <img> sizes are taken as layout pixels as they are.
+    """
+    if QCoreApplication.testAttribute(Qt.AA_Use96Dpi):
+        return 96
+    screen = QGuiApplication.primaryScreen()
+    return round(screen.logicalDotsPerInchX()) if screen else 96
 
 
 def _text(value):
@@ -73,33 +92,49 @@ def build_sheet(data, raw_image=None, map_image=None):
     if map_image is not None and not map_image.isNull():
         document.addResource(QTextDocument.ImageResource, MAP_URL, map_image)
 
-    # photo at most 640 px wide and 380 px high (document pixels, ~17 x 10 cm)
+    # image sizes below are in 96 dpi pixels; <img> sizes are in layout pixels
+    k = layout_dpi() / 96
+
+    # map on its own line under the details, as wide as the page (height capped)
+    map_width = map_height = 0
+    if map_image is not None and not map_image.isNull():
+        map_scale = min(MAP_WIDTH / map_image.width(), MAP_MAX_HEIGHT / map_image.height())
+        map_width, map_height = map_image.width() * map_scale, map_image.height() * map_scale
+
+    # photo at most 640 x 380 px (~17 x 10 cm), smaller with a map so that everything fits
+    # on one page
     photo_html = ""
     if not photo.isNull():
-        scale = min(640 / photo.width(), 380 / photo.height(), 1.0)
+        photo_max_height = PHOTO_MAX_HEIGHT if map_height else 380
+        scale = min(640 / photo.width(), photo_max_height / photo.height(), 1.0)
         photo_html = (f'<p align="center"><img src="{PHOTO_URL.toString()}" '
-                      f'width="{int(photo.width() * scale)}" height="{int(photo.height() * scale)}"></p>')
+                      f'width="{int(photo.width() * scale * k)}" height="{int(photo.height() * scale * k)}"></p>')
 
-    rows = "".join(
-        f'<tr><td style="color:{theme.MUTED}; padding:5px 14px 5px 0;">{label}</td>'
-        f'<td style="padding:5px 0;">{_text(data[column] if column in data else None)}</td></tr>'
-        for label, column in SHEET_FIELDS)
-    details_html = f'<table cellspacing="0">{rows}</table>'
+    # details in a bordered table, two fields per row; a long comment gets a whole row.
+    # Labels and values at the same size, labels told apart by their colour and background
+    def cells(label, column, span=1):
+        value = _text(data[column] if column in data else None)
+        return (f'<td width="17%" valign="middle" bgcolor="{theme.SURFACE_ALT}" '
+                f'style="color:{theme.MUTED}; font-size:{DETAILS_PT}pt;">{label}</td>'
+                f'<td width="33%" valign="middle" colspan="{span}" style="font-size:{DETAILS_PT}pt;">{value}</td>')
+    pairs = [field for field in SHEET_FIELDS if field[1] != "Commentaire"]
+    rows = "".join(f'<tr>{cells(*pairs[k])}{cells(*pairs[k + 1]) if k + 1 < len(pairs) else "<td></td><td></td>"}</tr>'
+                   for k in range(0, len(pairs), 2))
+    rows += f'<tr>{cells("Commentaire", "Commentaire", span=3)}</tr>'
+    # (the border as a style, not border="1", or Qt draws doubled cell borders)
+    details_html = (f'<table width="100%" cellspacing="0" cellpadding="6" style="margin-top:6px; '
+                    f'border-collapse:collapse; border-width:1px; border-style:solid; border-color:{theme.BORDER_STRONG};">'
+                    f'{rows}</table>')
 
-    # details and map side by side so the sheet fits on one page
-    if map_image is not None and not map_image.isNull():
-        width = 260
-        height = int(width * map_image.height() / map_image.width())
+    map_html = ""
+    if map_height:
+        width, height = int(map_width * k), int(map_height * k)
         lon = data["lon"] if "lon" in data else None
         lat = data["lat"] if "lat" in data else None
         coords = f" · {geo.format_lonlat(float(lon), float(lat))}" if geo.is_valid(lon, lat) else ""
-        details_html = (
-            '<table width="100%" cellspacing="0" style="margin-top:12px;"><tr>'
-            f'<td width="58%" style="vertical-align: top;">{details_html}</td>'
-            '<td width="42%" style="vertical-align: top;">'
-            f'<p style="color:{theme.MUTED}; font-size:9pt; margin-top:5px; margin-bottom:6px;">LOCALISATION{coords}</p>'
-            f'<p style="margin:0;"><img src="{MAP_URL.toString()}" width="{width}" height="{height}"></p></td>'
-            '</tr></table>')
+        map_html = (
+            f'<p style="color:{theme.MUTED}; font-size:9pt; margin-top:18px; margin-bottom:6px;">LOCALISATION{coords}</p>'
+            f'<p align="center" style="margin:0;"><img src="{MAP_URL.toString()}" width="{width}" height="{height}"></p>')
 
     document.setHtml(f"""
     <html><body style="font-family:'{theme.FONT_FAMILY}'; font-size:11pt; color:{theme.INK};">
@@ -110,6 +145,7 @@ def build_sheet(data, raw_image=None, map_image=None):
         <span style="font-size:12pt; font-weight:400; color:{theme.MUTED};">&nbsp;&nbsp;Variante {_text(data["Variante"])}</span></p>
       {photo_html}
       {details_html}
+      {map_html}
       <p style="color:{theme.MUTED}; font-size:8pt; margin-top:24px;">Imprimé le {datetime.now():%d/%m/%Y}</p>
     </body></html>""")
     return document
@@ -379,9 +415,24 @@ def print_preview(document, parent=None):
     printer = make_printer()
     preview = QPrintPreviewDialog(printer, parent)
     preview.setWindowTitle("Aperçu avant impression")
-    preview.paintRequested.connect(document.print_)
+    preview.paintRequested.connect(lambda printer: _print(document, printer))
     preview.setWindowState(Qt.WindowMaximized)
     return preview.exec_()
+
+
+def _print(document, printer):
+    """
+    Print a sheet (QTextDocument) or a catalogue on `printer`.
+    A QTextDocument without a page size is printed by Qt with 2 cm margins of its own, added
+    to the printer's: the sheet is given the printer's page instead, so it uses the whole
+    printable area. The page is in layout pixels (layout_dpi() per inch) so that fonts print
+    at their point size.
+    """
+    if isinstance(document, QTextDocument):
+        page = printer.pageRect(QPrinter.Point).size()      # points (72 per inch)
+        dpi = layout_dpi()
+        document.setPageSize(QSizeF(page.width() * dpi / 72, page.height() * dpi / 72))
+    document.print_(printer)
 
 
 def save_pdf(document, path):
@@ -391,7 +442,7 @@ def save_pdf(document, path):
     printer = make_printer()
     printer.setOutputFormat(QPrinter.PdfFormat)
     printer.setOutputFileName(path)
-    document.print_(printer)
+    _print(document, printer)
 
 #--------------------------------------------------------------------------------------------
 #

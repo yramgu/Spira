@@ -5,3 +5,4 @@
 **/*venv*/
 /release/
 /database/backups/
+debug.log
