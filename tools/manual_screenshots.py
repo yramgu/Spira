@@ -374,6 +374,10 @@ def main():
     stats = class_stats.compute_stats(w.db.data.to_dict("records"), w.db.ids_with_image())
     dialog = class_stats.StatsDialog(stats, os.path.join(tmp, "ui", "world_map.json"), w)
     save(grab_dialog(app, dialog, (WIDTH, 900)), "21_statistiques")
+    import class_entry_popup
+    top_id = stats["valuable"][0]["id"]
+    popup = class_entry_popup.EntryPopup(w.db.get_entry(top_id), w.db.get_image(top_id), w)
+    save(grab_dialog(app, popup), "21b_fiche_popup")
 
     # ---- advanced search
     search = class_search.AdvancedSearchDialog(w.db.data, w.db.ids_with_image(), {}, w)

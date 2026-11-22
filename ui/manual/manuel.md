@@ -173,9 +173,21 @@ en bas à droite de la fenêtre. Cliquez dessus : la fiche revient, avec sa phot
 ![Le menu Fichier](img/19_menu_fichier.jpg)
 
 - **Imprimer la fiche** : comme le bouton Imprimer.
+- **Imprimer le catalogue** : toute la collection sur papier, voir ci-dessous.
 - **Exporter la collection vers Excel** : voir ci-dessous.
 - **Sauvegarder la base** : fait une copie de toute votre collection,
   par exemple sur une clé USB.
+
+### Imprimer le catalogue
+
+Imprime la liste de toute votre collection, rangée par famille, avec une petite photo de chaque coquillage.
+
+1. Cliquez sur **Fichier**, puis sur **Imprimer le catalogue**.
+2. Si une recherche est active, Spira demande s'il faut imprimer **toute la collection**
+   ou seulement **la liste affichée**.
+3. L'aperçu s'ouvre : cliquez sur le bouton de l'**imprimante**.
+
+![La première page du catalogue](img/24_apercu_catalogue.jpg)
 
 ### Exporter la collection vers Excel
 
@@ -198,10 +210,20 @@ Une vue d'ensemble de votre collection :
 - le **nombre** de coquillages, de familles et d'espèces, et leur **valeur** ;
 - chaque **famille** avec son nombre de coquillages (cliquez sur une famille pour l'afficher dans la liste) ;
 - la **carte** de tous vos coquillages ;
-- les **plus précieux** (cliquez sur l'un d'eux pour voir sa fiche) ;
+- les **plus précieux** (cliquez sur l'un d'eux pour voir sa fiche, voir ci-dessous) ;
 - ce qu'il reste **à compléter** dans vos fiches.
 
 ![La fenêtre des statistiques](img/21_statistiques.jpg)
+
+**Voir la fiche d'un coquillage précieux**
+
+1. Dans **Les plus précieux**, cliquez sur un coquillage.
+2. Sa fiche s'ouvre dans une petite fenêtre, par-dessus les statistiques.
+   Cliquez sur la photo pour la voir en grand.
+3. Cliquez sur **Fermer** pour revenir aux statistiques,
+   ou sur **Afficher dans la collection** pour le retrouver dans la liste.
+
+![La fiche d'un coquillage dans une petite fenêtre](img/21b_fiche_popup.jpg)
 
 ### Recherche avancée
 
@@ -222,17 +244,6 @@ Tant que la recherche est active, un **bandeau orange** le rappelle **(1)** au-d
 Pour revoir toute la collection, cliquez sur **Effacer** **(2)**.
 
 ![Le bandeau de recherche avancée et le bouton Effacer](img/23_recherche_bandeau.jpg)
-
-### Imprimer le catalogue
-
-Imprime la liste de toute votre collection, rangée par famille, avec une petite photo de chaque coquillage.
-
-1. Cliquez sur **Outils**, puis sur **Imprimer le catalogue**.
-2. Si une recherche est active, Spira demande s'il faut imprimer **toute la collection**
-   ou seulement **la liste affichée**.
-3. L'aperçu s'ouvre : cliquez sur le bouton de l'**imprimante**.
-
-![La première page du catalogue](img/24_apercu_catalogue.jpg)
 
 ### Restaurer une sauvegarde
 

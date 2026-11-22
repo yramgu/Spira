@@ -56,6 +56,7 @@ from class_viewer       import PhotoViewer
 import class_print
 import class_export
 import class_stats
+import class_entry_popup
 import class_search
 import class_backup
 import shutil
@@ -67,7 +68,7 @@ import theme
 #
 #######################################################################################
 
-VERSION_MAJOR = 1
+VERSION_MAJOR = 2
 VERSION_MINOR = 0
 
 AUTO_BACKUPS  = 5           # automatic backups kept in database/backups ("auto_backups" in config.json)
@@ -935,13 +936,15 @@ class Window(QMainWindow, Ui_MainWindow):
 
     def add_menu_actions(self):
         """
-        Fichier menu: print sheet, export to Excel, then the existing backup action
+        Fichier menu: print sheet, print catalogue, export to Excel, then the existing backup action
         """
         self.action_print = QtWidgets.QAction(theme.svg_icon("print", theme.INK), "Imprimer la fiche…", self)
         self.action_print.setShortcut(QtGui.QKeySequence.Print)
+        self.action_catalogue = QtWidgets.QAction(theme.svg_icon("book", theme.INK), "Imprimer le catalogue…", self)
         self.action_export = QtWidgets.QAction(theme.svg_icon("table", theme.INK), "Exporter la collection vers Excel…", self)
         self.actionBackup_Database.setIcon(theme.svg_icon("download", theme.INK))
         self.menuFile.insertAction(self.actionBackup_Database, self.action_print)
+        self.menuFile.insertAction(self.actionBackup_Database, self.action_catalogue)
         self.menuFile.insertAction(self.actionBackup_Database, self.action_export)
         self.menuFile.insertSeparator(self.actionBackup_Database)
 
@@ -951,12 +954,10 @@ class Window(QMainWindow, Ui_MainWindow):
         self.action_stats = QtWidgets.QAction(theme.svg_icon("chart", theme.INK), "Statistiques…", self)
         self.action_search = QtWidgets.QAction(theme.svg_icon("search", theme.INK), "Recherche avancée…", self)
         self.action_search.setShortcut(QtGui.QKeySequence.Find)
-        self.action_catalogue = QtWidgets.QAction(theme.svg_icon("book", theme.INK), "Imprimer le catalogue…", self)
-        self.action_restore = QtWidgets.QAction(theme.svg_icon("restore", theme.INK), "Restaurer une sauvegarde…", self)
+        self.action_restore =QtWidgets.QAction(theme.svg_icon("restore", theme.INK), "Restaurer une sauvegarde…", self)
         self.action_backups_folder = QtWidgets.QAction(theme.svg_icon("folder", theme.INK), "Ouvrir le dossier des sauvegardes", self)
         self.menuTools.addAction(self.action_stats)
         self.menuTools.addAction(self.action_search)
-        self.menuTools.addAction(self.action_catalogue)
         self.menuTools.addSeparator()
         self.menuTools.addAction(self.action_restore)
         self.menuTools.addAction(self.action_backups_folder)
@@ -974,8 +975,38 @@ class Window(QMainWindow, Ui_MainWindow):
         stats = class_stats.compute_stats(self.db.data.to_dict("records"), self.db.ids_with_image())
         self.stats_dialog = class_stats.StatsDialog(stats, self.config.path + "/ui/world_map.json", self)
         self.stats_dialog.family_selected.connect(self.show_family)
-        self.stats_dialog.entry_selected.connect(self.show_entry_from_stats)
+        self.stats_dialog.entry_selected.connect(lambda entry_id: self.open_entry_popup(entry_id, self.stats_dialog))
+        self.pending_entry = None
         self.stats_dialog.exec_()
+        # windows are closed one after the other (pop-up, then statistics) before the shell
+        # is shown: closing a window under an open pop-up sent Windows to another application
+        if self.pending_entry is not None:
+            entry_id, self.pending_entry = self.pending_entry, None
+            self.show_entry_from_stats(entry_id)
+        self.bring_to_front()
+
+    def bring_to_front(self):
+        """
+        Make sure Spira is the active window again after closing dialogs
+        """
+        self.raise_()
+        self.activateWindow()
+
+    def open_entry_popup(self, entry_id, over):
+        """
+        Fiche of one shell in a pop-up window over `over` (the statistics window)
+        """
+        row = self.db.get_entry(entry_id)
+        if row is None:
+            return
+        popup = class_entry_popup.EntryPopup(row, self.db.get_image(entry_id), over)
+        self.entry_popup = popup
+        requested = []
+        popup.show_in_collection.connect(requested.append)
+        popup.exec_()                           # the pop-up is closed when exec_ returns
+        if requested:
+            self.pending_entry = requested[0]
+            over.accept()                       # then close the statistics (open_stats shows the shell)
 
     def show_family(self, famille):
         """

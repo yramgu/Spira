@@ -24,7 +24,7 @@ After changing one of these at runtime call repolish(widget).
 
 #!usr/bin/env python
 
-from PyQt5.QtCore import Qt, QByteArray, QRectF
+from PyQt5.QtCore import Qt, QByteArray, QLoggingCategory, QRectF
 from PyQt5.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
 from PyQt5.QtSvg import QSvgRenderer
 from PyQt5.QtWidgets import (
@@ -302,6 +302,9 @@ def apply_app_theme(app):
     """
     Application-wide style: Fusion + palette (for native dialogs) + stylesheet
     """
+    # some photos carry a damaged colour profile: Qt ignores it and shows the photo normally,
+    # but prints "qt.gui.icc: fromIccProfile: failed minimal tag size sanity" - not useful
+    QLoggingCategory.setFilterRules("qt.gui.icc=false")
     app.setStyle("Fusion")
     font = QFont(FONT_FAMILY)
     font.setPointSizeF(FONT_SIZE)

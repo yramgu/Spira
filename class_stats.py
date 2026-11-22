@@ -23,7 +23,7 @@ from collections import Counter
 import logging
 logger = logging.getLogger(__name__)
 
-from PyQt5.QtCore import Qt, QRectF, pyqtSignal
+from PyQt5.QtCore import Qt, QEvent, QRectF, pyqtSignal
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPainterPath
 from PyQt5.QtWidgets import (
     QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -170,6 +170,13 @@ class ClickableRow(QFrame):
         self.setAttribute(Qt.WA_Hover)
         self.setCursor(Qt.PointingHandCursor)
 
+    def childEvent(self, event):
+        # labels (rich text ones especially) would keep the click for themselves:
+        # let every child pass the mouse through so a click anywhere on the row works
+        if event.type() == QEvent.ChildAdded and isinstance(event.child(), QWidget):
+            event.child().setAttribute(Qt.WA_TransparentForMouseEvents)
+        super().childEvent(event)
+
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton and self.rect().contains(event.pos()):
             self.clicked.emit()
@@ -237,7 +244,7 @@ class StatsDialog(QDialog):
     Outils > Statistiques
     """
     family_selected = pyqtSignal(str)     # user clicked a family: filter the collection on it
-    entry_selected  = pyqtSignal(int)     # user clicked a shell: show it
+    entry_selected  = pyqtSignal(int)     # user clicked a shell: show its fiche in a pop-up
 
     def __init__(self, stats, map_file, parent=None):
         super().__init__(parent)
@@ -419,8 +426,8 @@ class StatsDialog(QDialog):
         self.accept()
 
     def _pick_entry(self, entry_id):
+        # the fiche opens in a pop-up over the statistics, which stay open
         self.entry_selected.emit(entry_id)
-        self.accept()
 
 #--------------------------------------------------------------------------------------------
 #
