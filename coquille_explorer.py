@@ -478,6 +478,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.action_restore.triggered.connect(self.restore_backup)
         self.action_backups_folder.triggered.connect(self.open_backups_folder)
         self.btn_clear_search.clicked.connect(self.clear_advanced_search)
+        self.btn_help.clicked.connect(self.open_manual)
+        self.action_manual.triggered.connect(self.open_manual)
         self.btn_undo.clicked.connect(self.undo_delete)
         self.btn_new_entry.clicked.connect(self.edit_entry)
         self.btn_delete_entry.clicked.connect(self.display_warning_delete)
@@ -959,6 +961,12 @@ class Window(QMainWindow, Ui_MainWindow):
         self.menuTools.addAction(self.action_restore)
         self.menuTools.addAction(self.action_backups_folder)
 
+        # À propos menu: user manual (F1), also behind the Aide button of the header
+        self.action_manual = QtWidgets.QAction(theme.svg_icon("help", theme.INK), "Manuel d'utilisation", self)
+        self.action_manual.setShortcut(QtGui.QKeySequence.HelpContents)
+        self.menuAbout.insertAction(self.actionAbout, self.action_manual)
+        self.addAction(self.action_manual)          # F1 works anywhere in the window
+
     def open_stats(self):
         """
         Outils > Statistiques: overview of the whole collection
@@ -1081,6 +1089,17 @@ class Window(QMainWindow, Ui_MainWindow):
     #--------------------------------------------------
     #             Outils: backups
     #--------------------------------------------------
+
+    def open_manual(self):
+        """
+        Aide: open the user manual (ui/manual/manuel.html) in the web browser
+        """
+        path = os.path.join(self.config.path, "ui", "manual", "manuel.html")
+        if not os.path.isfile(path):
+            self.display_error("Le manuel d'utilisation est introuvable.")
+            return
+        QtGui.QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        self.update_status("Manuel ouvert dans le navigateur", temporary=True)
 
     def open_backups_folder(self):
         """

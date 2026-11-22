@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manuel d'utilisation - Spira</title>
+<style>
+:root {
+  --accent: #B54708;
+  --accent-dark: #93370D;
+  --tint: #F8EDE6;
+  --ink: #12201F;
+  --muted: #5B6B69;
+  --ground: #F3F5F4;
+  --surface: #FFFFFF;
+  --border: #E2E8E6;
+  --sidebar: 300px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: "Segoe UI", system-ui, sans-serif; font-size: 19px; line-height: 1.6;
+}
+.layout { display: flex; align-items: flex-start; max-width: 1320px; margin: 0 auto; }
+
+/* ---------- pinned table of contents ---------- */
+.sidebar {
+  position: sticky; top: 0; flex: 0 0 var(--sidebar); height: 100vh; overflow-y: auto;
+  padding: 22px 16px 28px 22px; background: var(--surface); border-right: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 12px; margin: 0 0 22px 6px; text-decoration: none; color: var(--ink); }
+.brand .logo {
+  width: 42px; height: 42px; border-radius: 11px; background: var(--accent); color: #fff; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px;
+}
+.brand .name { font-weight: 700; font-size: 22px; line-height: 1.1; }
+.brand .sub { color: var(--muted); font-size: 15px; }
+.navtitle { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px 12px; }
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar a {
+  display: block; padding: 9px 12px; border-radius: 9px; text-decoration: none;
+  color: var(--ink); font-size: 17px; line-height: 1.3;
+}
+.sidebar a:hover { background: var(--ground); }
+.sidebar li.active > a { background: var(--tint); color: var(--accent-dark); font-weight: 700; }
+.sidebar ul.sub { display: none; margin: 2px 0 6px 14px; padding-left: 8px; border-left: 2px solid var(--border); }
+.sidebar li.open > ul.sub { display: block; }
+.sidebar ul.sub a { font-size: 15.5px; padding: 6px 10px; color: var(--muted); }
+.sidebar ul.sub li.active > a { background: transparent; color: var(--accent-dark); font-weight: 700; }
+
+/* ---------- content ---------- */
+main {
+  flex: 1 1 auto; min-width: 0; max-width: 980px; margin: 24px 28px 80px; padding: 32px 44px 48px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+}
+h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 28px; color: var(--accent); margin: 48px 0 16px; padding-top: 8px; scroll-margin-top: 16px; }
+h3 { font-size: 22px; margin: 32px 0 10px; scroll-margin-top: 16px; }
+hr { border: none; border-top: 1px solid var(--border); margin: 40px 0 0; }
+p { margin: 0 0 14px; }
+a { color: var(--accent-dark); }
+strong { font-weight: 650; }
+img {
+  display: block; max-width: 100%; height: auto; margin: 14px 0 22px;
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 14px rgba(18, 32, 31, 0.10);
+}
+code { font-family: inherit; background: var(--tint); padding: 1px 6px; border-radius: 5px; }
+
+/* numbered steps: big round numbers */
+main ol { list-style: none; counter-reset: step; padding-left: 0; margin: 0 0 18px; }
+main ol > li { counter-increment: step; position: relative; padding-left: 52px; margin: 0 0 14px; min-height: 36px; }
+main ol > li::before {
+  content: counter(step); position: absolute; left: 0; top: 0;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px;
+}
+main ul { padding-left: 26px; margin: 0 0 18px; }
+main ul li { margin: 0 0 8px; }
+
+/* tip and note boxes */
+.admonition { border-radius: 12px; padding: 16px 22px; margin: 18px 0 24px; background: var(--tint); }
+.admonition.note { background: #EAF2F8; }
+.admonition-title { font-weight: 700; margin-bottom: 6px; }
+.admonition.tip .admonition-title::before { content: "\2605  "; color: var(--accent); }
+.admonition.note .admonition-title::before { content: "\2139  "; color: #3F6C88; }
+.admonition p:last-child { margin-bottom: 0; }
+
+/* questions */
+dl { margin: 0; }
+dt { font-weight: 700; margin-top: 22px; }
+dd { margin: 6px 0 0 0; padding-left: 18px; border-left: 3px solid var(--border); }
+
+/* back to top: only useful on small screens, where the table of contents is not pinned */
+.top { display: none; }
+
+@media (max-width: 900px) {
+  .layout { display: block; }
+  .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  .sidebar ul.sub { display: none !important; }
+  main { margin: 0; border-radius: 0; border: none; padding: 20px 16px 40px; }
+  h1 { font-size: 28px; }
+  .top {
+    display: block; position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: #fff;
+    text-decoration: none; font-weight: 700; padding: 12px 18px; border-radius: 999px;
+    box-shadow: 0 4px 14px rgba(18, 32, 31, 0.25);
+  }
+}
+@media print {
+  body { background: #fff; font-size: 12pt; }
+  .sidebar, .top { display: none; }
+  .layout { display: block; }
+  main { border: none; margin: 0; padding: 0; max-width: none; }
+  img, .admonition, li { break-inside: avoid; }
+  img { box-shadow: none; max-height: 14cm; width: auto; }
+  h2 { break-before: page; }
+}
+</style>
+</head>
+<body id="haut">
+<div class="layout">
+  <nav class="sidebar" aria-label="Sommaire">
+    <a class="brand" href="#haut">
+      <span class="logo" aria-hidden="true">S</span>
+      <span><span class="name">Spira</span><br><span class="sub">Manuel d'utilisation</span></span>
+    </a>
+    <p class="navtitle">Sommaire</p>
+    <ul><li><a href="#la-fenetre-de-spira">La fenêtre de Spira</a></li><li><a href="#trouver-un-coquillage">Trouver un coquillage</a></li><li><a href="#regarder-une-fiche">Regarder une fiche</a><ul class="sub"><li><a href="#voir-la-photo-en-grand">Voir la photo en grand</a></li><li><a href="#utiliser-la-carte">Utiliser la carte</a></li></ul></li><li><a href="#ajouter-un-coquillage">Ajouter un coquillage</a></li><li><a href="#modifier-une-fiche">Modifier une fiche</a><ul class="sub"><li><a href="#si-vous-oubliez-denregistrer">Si vous oubliez d'enregistrer</a></li></ul></li><li><a href="#supprimer-une-fiche">Supprimer une fiche</a><ul class="sub"><li><a href="#je-me-suis-trompe">Je me suis trompé !</a></li></ul></li><li><a href="#imprimer-une-fiche">Imprimer une fiche</a></li><li><a href="#le-menu-fichier">Le menu Fichier</a><ul class="sub"><li><a href="#exporter-la-collection-vers-excel">Exporter la collection vers Excel</a></li></ul></li><li><a href="#le-menu-outils">Le menu Outils</a><ul class="sub"><li><a href="#statistiques">Statistiques</a></li><li><a href="#recherche-avancee">Recherche avancée</a></li><li><a href="#imprimer-le-catalogue">Imprimer le catalogue</a></li><li><a href="#restaurer-une-sauvegarde">Restaurer une sauvegarde</a></li></ul></li><li><a href="#vos-donnees-sont-protegees">Vos données sont protégées</a><ul class="sub"><li><a href="#remettre-une-ancienne-version-de-la-collection">Remettre une ancienne version de la collection</a></li></ul></li><li><a href="#questions-frequentes">Questions fréquentes</a></li></ul>
+  </nav>
+  <main>
+<h1 id="manuel-dutilisation-de-spira">Manuel d'utilisation de Spira</h1>
+<p>Spira vous aide à <strong>ranger</strong> et à <strong>retrouver</strong> votre collection de coquillages :
+photos, noms, lieux de récolte et rangement.</p>
+<p>Ce manuel se lit dans l'ordre, ou en cliquant directement sur un sujet dans le <strong>sommaire, à gauche</strong>.
+Le sujet que vous êtes en train de lire y est surligné en orange.</p>
+<hr>
+<h2 id="la-fenetre-de-spira">La fenêtre de Spira</h2>
+<p><img alt="La fenêtre de Spira, avec ses six parties numérotées" src="img/01_fenetre.jpg"></p>
+<ol>
+<li><strong>La liste</strong> de vos coquillages. Cliquez sur une ligne pour voir sa fiche.</li>
+<li><strong>La fiche</strong> du coquillage choisi : son nom et tous ses détails.</li>
+<li><strong>La photo</strong> du coquillage.</li>
+<li><strong>La carte</strong> : l'endroit où il a été trouvé.</li>
+<li><strong>Les menus</strong> Fichier, Outils et À propos.</li>
+<li><strong>Le bouton Aide</strong> : il ouvre ce manuel.</li>
+</ol>
+<p><img alt="Le bouton Aide, en haut à droite" src="img/02_bouton_aide.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Astuce</p>
+<p>Vous pouvez aussi ouvrir ce manuel avec la touche <strong>F1</strong> du clavier.</p>
+</div>
+<hr>
+<h2 id="trouver-un-coquillage">Trouver un coquillage</h2>
+<ol>
+<li>Cliquez dans la case <strong>Famille</strong> (ou dans la case <strong>Espèce</strong>).</li>
+<li>Tapez le début du nom. Par exemple : <strong>cyp</strong>.</li>
+<li>La liste ne montre plus que les coquillages qui correspondent.</li>
+</ol>
+<p><img alt="Recherche par famille : seuls les Cypraeidae restent dans la liste" src="img/03_recherche.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Pour revoir toute la collection</p>
+<p>Effacez ce que vous avez tapé, ou cliquez sur la petite croix au bout de la case.</p>
+</div>
+<hr>
+<h2 id="regarder-une-fiche">Regarder une fiche</h2>
+<ol>
+<li>Cliquez sur une ligne de la liste <strong>(1)</strong>.</li>
+<li>La fiche s'affiche à côté <strong>(2)</strong>, avec la photo et la carte.</li>
+</ol>
+<p><img alt="Une ligne choisie dans la liste et sa fiche" src="img/04_choisir.jpg"></p>
+<h3 id="voir-la-photo-en-grand">Voir la photo en grand</h3>
+<ol>
+<li>
+<p>Cliquez sur la photo.</p>
+<p><img alt="La photo : cliquez dessus pour l'agrandir" src="img/05_photo.jpg"></p>
+</li>
+<li>
+<p>Elle s'affiche en grand sur tout l'écran.</p>
+<p><img alt="La photo en grand" src="img/06_photo_grande.jpg"></p>
+</li>
+<li>
+<p>Pour revenir à Spira : cliquez n'importe où, ou sur <strong>Fermer</strong>.</p>
+</li>
+</ol>
+<h3 id="utiliser-la-carte">Utiliser la carte</h3>
+<p>L'épingle orange montre l'endroit où le coquillage a été trouvé.
+Ses coordonnées sont écrites au-dessus de la carte.</p>
+<p><img alt="La carte du monde avec l'épingle" src="img/07_carte.jpg"></p>
+<ul>
+<li><strong>Pour zoomer</strong> : gardez le bouton gauche de la souris enfoncé et
+  tracez un rectangle autour de la zone à agrandir.</li>
+<li><strong>Pour revoir le monde entier</strong> : double-cliquez sur la carte.</li>
+</ul>
+<p><img alt="La carte agrandie sur l'océan Indien" src="img/08_carte_zoom.jpg"></p>
+<hr>
+<h2 id="ajouter-un-coquillage">Ajouter un coquillage</h2>
+<ol>
+<li>
+<p>Cliquez sur le bouton <strong>Nouvelle</strong> <strong>(1)</strong>. Une fiche vide apparaît <strong>(2)</strong>.</p>
+<p><img alt="Le bouton Nouvelle et la fiche vide" src="img/09_nouvelle_vide.jpg"></p>
+</li>
+<li>
+<p>Remplissez les cases <strong>(1)</strong>. Seules <strong>Famille</strong> et <strong>Espèce</strong> sont obligatoires.</p>
+</li>
+<li>Cliquez dans la zone <strong>Photo</strong> <strong>(2)</strong> et choisissez la photo dans votre ordinateur.</li>
+<li>
+<p>Cliquez sur la <strong>carte</strong> <strong>(3)</strong> à l'endroit où le coquillage a été trouvé.</p>
+<p><img alt="Les cases à remplir, la zone photo et la carte" src="img/10_nouvelle_champs.jpg"></p>
+</li>
+<li>
+<p>Cliquez sur <strong>Enregistrer</strong>. C'est fini !</p>
+<p><img alt="Le bouton Enregistrer" src="img/11_nouvelle_enregistrer.jpg"></p>
+</li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Bon à savoir</p>
+<p>Le numéro de <strong>variante</strong> est donné automatiquement par Spira.
+Vous n'avez pas à le remplir.</p>
+</div>
+<div class="admonition tip">
+<p class="admonition-title">Vous changez d'avis ?</p>
+<p>Cliquez sur <strong>Annuler</strong> : rien n'est enregistré.</p>
+</div>
+<hr>
+<h2 id="modifier-une-fiche">Modifier une fiche</h2>
+<ol>
+<li>Choisissez le coquillage dans la liste.</li>
+<li>
+<p>Cliquez sur <strong>Modifier</strong>.</p>
+<p><img alt="Le bouton Modifier" src="img/12_modifier_bouton.jpg"></p>
+</li>
+<li>
+<p>Le mot <strong>Édition</strong> apparaît <strong>(1)</strong> et les cases deviennent blanches :
+   vous pouvez écrire dedans <strong>(2)</strong>.</p>
+</li>
+<li>Cliquez sur <strong>Enregistrer</strong> pour garder vos changements,
+   ou sur <strong>Annuler</strong> pour tout laisser comme avant <strong>(3)</strong>.</li>
+</ol>
+<p><img alt="Une fiche en cours de modification" src="img/13_modifier.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Changer la photo ou l'endroit</p>
+<p>Pendant la modification, cliquez sur la <strong>photo</strong> pour en choisir une autre,
+ou sur la <strong>carte</strong> pour déplacer l'épingle.</p>
+</div>
+<h3 id="si-vous-oubliez-denregistrer">Si vous oubliez d'enregistrer</h3>
+<p>Pas de panique : Spira vous pose la question.</p>
+<p><img alt="Spira demande s'il faut enregistrer les modifications" src="img/14_question_enregistrer.jpg"></p>
+<ul>
+<li><strong>Enregistrer</strong> : vos changements sont gardés.</li>
+<li><strong>Ne pas enregistrer</strong> : vos changements sont oubliés.</li>
+<li><strong>Continuer l'édition</strong> : vous revenez à la fiche pour la terminer.</li>
+</ul>
+<hr>
+<h2 id="supprimer-une-fiche">Supprimer une fiche</h2>
+<ol>
+<li>Choisissez le coquillage dans la liste.</li>
+<li>Cliquez sur <strong>Supprimer</strong>.</li>
+<li>Spira vous demande de confirmer. Cliquez sur <strong>Supprimer</strong>.</li>
+</ol>
+<p><img alt="La demande de confirmation" src="img/15_supprimer.jpg"></p>
+<h3 id="je-me-suis-trompe">Je me suis trompé !</h3>
+<p>Pendant <strong>20 secondes</strong>, un bouton <strong>Annuler la suppression</strong> apparaît
+en bas à droite de la fenêtre. Cliquez dessus : la fiche revient, avec sa photo.</p>
+<p><img alt="Le bouton Annuler la suppression, en bas à droite" src="img/16_annuler_suppression.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Plus de 20 secondes après ?</p>
+<p>Vous pouvez encore retrouver la fiche :
+voyez <a href="#vos-donnees-sont-protegees">Vos données sont protégées</a>.</p>
+</div>
+<hr>
+<h2 id="imprimer-une-fiche">Imprimer une fiche</h2>
+<ol>
+<li>Choisissez le coquillage dans la liste.</li>
+<li>
+<p>Cliquez sur <strong>Imprimer</strong>, en bas de la fiche.</p>
+<p><img alt="Le bouton Imprimer" src="img/17_imprimer_bouton.jpg"></p>
+</li>
+<li>
+<p>Une fenêtre d'<strong>aperçu</strong> s'ouvre. Elle montre la page telle qu'elle sera imprimée :</p>
+<p><img alt="La page imprimée : nom, photo, détails et carte" src="img/18_apercu_fiche.jpg"></p>
+</li>
+<li>
+<p>En haut à gauche de cette fenêtre, cliquez sur le bouton de l'<strong>imprimante</strong>.</p>
+</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Faire un fichier PDF au lieu d'imprimer</p>
+<p>Dans la liste des imprimantes, choisissez <strong>Microsoft Print to PDF</strong>.
+Spira vous demandera où ranger le fichier.</p>
+</div>
+<hr>
+<h2 id="le-menu-fichier">Le menu Fichier</h2>
+<p><img alt="Le menu Fichier" src="img/19_menu_fichier.jpg"></p>
+<ul>
+<li><strong>Imprimer la fiche</strong> : comme le bouton Imprimer.</li>
+<li><strong>Exporter la collection vers Excel</strong> : voir ci-dessous.</li>
+<li><strong>Sauvegarder la base</strong> : fait une copie de toute votre collection,
+  par exemple sur une clé USB.</li>
+</ul>
+<h3 id="exporter-la-collection-vers-excel">Exporter la collection vers Excel</h3>
+<ol>
+<li>Cliquez sur <strong>Fichier</strong>, puis sur <strong>Exporter la collection vers Excel</strong>.</li>
+<li>Spira propose de ranger le fichier dans vos <strong>Documents</strong>. Cliquez sur <strong>Enregistrer</strong>.</li>
+<li>Un message confirme l'exportation. Cliquez sur <strong>Ouvrir</strong> pour voir le fichier.</li>
+</ol>
+<p><img alt="Le message de fin d'exportation" src="img/25_export.jpg"></p>
+<hr>
+<h2 id="le-menu-outils">Le menu Outils</h2>
+<p><img alt="Le menu Outils" src="img/20_menu_outils.jpg"></p>
+<h3 id="statistiques">Statistiques</h3>
+<p>Une vue d'ensemble de votre collection :</p>
+<ul>
+<li>le <strong>nombre</strong> de coquillages, de familles et d'espèces, et leur <strong>valeur</strong> ;</li>
+<li>chaque <strong>famille</strong> avec son nombre de coquillages (cliquez sur une famille pour l'afficher dans la liste) ;</li>
+<li>la <strong>carte</strong> de tous vos coquillages ;</li>
+<li>les <strong>plus précieux</strong> (cliquez sur l'un d'eux pour voir sa fiche) ;</li>
+<li>ce qu'il reste <strong>à compléter</strong> dans vos fiches.</li>
+</ul>
+<p><img alt="La fenêtre des statistiques" src="img/21_statistiques.jpg"></p>
+<h3 id="recherche-avancee">Recherche avancée</h3>
+<p>Pour chercher sur <strong>toutes</strong> les informations d'une fiche.</p>
+<ol>
+<li>Cliquez sur <strong>Outils</strong>, puis sur <strong>Recherche avancée</strong>.</li>
+<li>Remplissez une ou plusieurs cases. Les majuscules et les accents n'ont pas d'importance.</li>
+<li>Le nombre de coquillages trouvés s'affiche au fur et à mesure.</li>
+<li>Cliquez sur <strong>Afficher dans la collection</strong>.</li>
+</ol>
+<p><img alt="La recherche avancée : localité « maurice » et prix estimé de plus de 20" src="img/22_recherche_avancee.jpg"></p>
+<div class="admonition note">
+<p class="admonition-title">Pour les prix</p>
+<p>Tapez <strong>&gt;100</strong> pour « plus de 100 », <strong>&lt;20</strong> pour « moins de 20 »,
+ou <strong>10-50</strong> pour « entre 10 et 50 ».</p>
+</div>
+<p>Tant que la recherche est active, un <strong>bandeau orange</strong> le rappelle <strong>(1)</strong> au-dessus de la liste.
+Pour revoir toute la collection, cliquez sur <strong>Effacer</strong> <strong>(2)</strong>.</p>
+<p><img alt="Le bandeau de recherche avancée et le bouton Effacer" src="img/23_recherche_bandeau.jpg"></p>
+<h3 id="imprimer-le-catalogue">Imprimer le catalogue</h3>
+<p>Imprime la liste de toute votre collection, rangée par famille, avec une petite photo de chaque coquillage.</p>
+<ol>
+<li>Cliquez sur <strong>Outils</strong>, puis sur <strong>Imprimer le catalogue</strong>.</li>
+<li>Si une recherche est active, Spira demande s'il faut imprimer <strong>toute la collection</strong>
+   ou seulement <strong>la liste affichée</strong>.</li>
+<li>L'aperçu s'ouvre : cliquez sur le bouton de l'<strong>imprimante</strong>.</li>
+</ol>
+<p><img alt="La première page du catalogue" src="img/24_apercu_catalogue.jpg"></p>
+<h3 id="restaurer-une-sauvegarde">Restaurer une sauvegarde</h3>
+<p>Voir <a href="#vos-donnees-sont-protegees">Vos données sont protégées</a>.</p>
+<hr>
+<h2 id="vos-donnees-sont-protegees">Vos données sont protégées</h2>
+<p>Spira fait des <strong>copies de votre collection</strong> tout seul :</p>
+<ul>
+<li>chaque fois que vous <strong>ouvrez</strong> Spira (les 5 dernières copies sont gardées) ;</li>
+<li>juste <strong>avant chaque suppression</strong>.</li>
+</ul>
+<h3 id="remettre-une-ancienne-version-de-la-collection">Remettre une ancienne version de la collection</h3>
+<ol>
+<li>Cliquez sur <strong>Outils</strong>, puis sur <strong>Restaurer une sauvegarde</strong>.</li>
+<li>Choisissez une copie dans la liste. La <strong>date</strong> et le <strong>nombre de coquillages</strong> vous aident à choisir.</li>
+<li>Cliquez sur <strong>Restaurer</strong>, puis confirmez.</li>
+</ol>
+<p><img alt="La liste des sauvegardes" src="img/26_restaurer.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Aucun risque</p>
+<p>Avant de restaurer, Spira garde une copie de votre collection actuelle.
+Si vous vous êtes trompé de copie, recommencez et choisissez celle
+marquée <strong>« Avant une restauration »</strong>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Où sont ces copies ?</p>
+<p>Cliquez sur <strong>Outils</strong>, puis sur <strong>Ouvrir le dossier des sauvegardes</strong>.
+C'est utile si quelqu'un vous aide à les copier sur une clé USB.</p>
+</div>
+<hr>
+<h2 id="questions-frequentes">Questions fréquentes</h2>
+<dl>
+<dt><strong>La liste est presque vide, où sont mes coquillages ?</strong></dt>
+<dd>Une recherche est sans doute active. Effacez les cases <strong>Famille</strong> et <strong>Espèce</strong>,
+  ou cliquez sur <strong>Effacer</strong> dans le bandeau orange.</dd>
+<dt><strong>Les cases sont grises, je ne peux pas écrire.</strong></dt>
+<dd>Cliquez d'abord sur <strong>Modifier</strong>.</dd>
+<dt><strong>Spira refuse d'enregistrer un nouveau coquillage.</strong></dt>
+<dd>Vérifiez que <strong>Famille</strong> et <strong>Espèce</strong> sont remplies, et qu'une <strong>photo</strong> a été choisie.</dd>
+<dt><strong>La carte est trop agrandie.</strong></dt>
+<dd>Double-cliquez dessus pour revoir le monde entier.</dd>
+<dt><strong>J'ai supprimé un coquillage par erreur.</strong></dt>
+<dd>Cliquez tout de suite sur <strong>Annuler la suppression</strong>, en bas à droite.
+  Plus tard, utilisez <strong>Outils › Restaurer une sauvegarde</strong>.</dd>
+<dt><strong>Comment agrandir le texte de ce manuel ?</strong></dt>
+<dd>Gardez la touche <strong>Ctrl</strong> enfoncée et tournez la molette de la souris.</dd>
+</dl>
+  </main>
+</div>
+<a class="top" href="#haut">&uarr; Sommaire</a>
+<script>
+// Highlight, in the table of contents, the section being read
+(function () {
+  var links = {};
+  document.querySelectorAll(".sidebar a[href^='#']").forEach(function (a) {
+    links[a.getAttribute("href").slice(1)] = a;
+  });
+  var headings = Array.prototype.filter.call(document.querySelectorAll("main h2[id], main h3[id]"),
+                                             function (h) { return links[h.id]; });
+  var current = null;
+  function update() {
+    var found = headings.length ? headings[0] : null;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].getBoundingClientRect().top <= 140) { found = headings[i]; } else { break; }
+    }
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4 && headings.length) {
+      found = headings[headings.length - 1];        // bottom of the page: last section
+    }
+    if (!found || found === current) { return; }
+    current = found;
+    document.querySelectorAll(".sidebar li.active, .sidebar li.open").forEach(function (li) {
+      li.classList.remove("active", "open");
+    });
+    var item = links[found.id].parentElement;
+    item.classList.add("active");
+    var section = item.parentElement.closest("li");      // h3: its h2 is active and open too
+    (section || item).classList.add("active", "open");
+    links[found.id].scrollIntoView({ block: "nearest" });
+  }
+  var waiting = false;
+  window.addEventListener("scroll", function () {
+    if (!waiting) { waiting = true; requestAnimationFrame(function () { waiting = false; update(); }); }
+  });
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>
+</body>
+</html>

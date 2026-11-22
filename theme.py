@@ -97,6 +97,7 @@ ICONS = {
     "folder":   '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
     "book":     '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
     "filter":   '<path d="M4 5h16l-6 8v5l-4 2v-7Z"/>',
+    "help":     '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2.2-2.3 3.5"/><path d="M12 17.2v.3"/>',
 }
 
 
@@ -431,6 +432,10 @@ def apply_window_skin(w):
     w.btn_backup = _button(QPushButton(), "Sauvegarder la base", "download")
     w.btn_backup.setObjectName("btn_backup")
     hbox.addWidget(w.btn_backup)
+    w.btn_help = _button(QPushButton(), "Aide", "help", "primary")
+    w.btn_help.setObjectName("btn_help")
+    w.btn_help.setToolTip("Ouvrir le manuel d'utilisation (touche F1)")
+    hbox.addWidget(w.btn_help)
     w.setMenuWidget(header)
     w.app_header = header
 
