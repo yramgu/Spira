@@ -59,6 +59,7 @@ import class_stats
 import class_entry_popup
 import class_search
 import class_backup
+import class_worms
 import shutil
 import geo
 import theme
@@ -169,6 +170,12 @@ class Window(QMainWindow, Ui_MainWindow):
                            marker_color=theme.ACCENT, label_color=theme.MAP_LABEL,
                            ocean_label_color=theme.MAP_OCEAN_LABEL)
         self.map.position_changed = self.update_map_hint
+        self.map.zone_selected = self.apply_map_zone
+
+        # WoRMS name check (background lookups; worms_request = id of the one awaited)
+        self.worms = class_worms.WormsLookup(self)
+        self.worms.finished.connect(self.worms_result)
+        self.worms_request = None
 
         # Instanciate image
         self.image = ImagePlot(self.plt_image, background=theme.PHOTO_BG)
@@ -327,6 +334,13 @@ class Window(QMainWindow, Ui_MainWindow):
             theme.repolish(frame)
         self.btn_save.setVisible(editing)
         self.btn_cancel_edit.setVisible(editing)
+        self.btn_check_name.setVisible(editing)
+        if not editing:
+            self.cancel_name_check()
+        # map clicks place the pin while editing: no zone drawing then
+        self.btn_map_zone.setEnabled(not editing)
+        if editing and self.btn_map_zone.isChecked():
+            self.btn_map_zone.setChecked(False)
         self.btn_print.setVisible(mode == "VIEW" and self.coquille_selected)
         self.action_print.setEnabled(mode == "VIEW" and self.coquille_selected)
         self.btn_editer.setEnabled(mode == "VIEW" and self.coquille_selected)
@@ -514,6 +528,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.btn_help.clicked.connect(self.open_manual)
         self.action_manual.triggered.connect(self.open_manual)
         self.btn_undo.clicked.connect(self.undo_delete)
+        self.btn_check_name.clicked.connect(self.check_name)
+        self.btn_map_zone.toggled.connect(self.toggle_zone_mode)
         self.btn_new_entry.clicked.connect(self.edit_entry)
         self.btn_delete_entry.clicked.connect(self.display_warning_delete)
         # images
@@ -602,6 +618,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.db.subset_data = data[mask].reset_index(drop=True)
         self.update_table(self.db.subset_data)
         self.update_search_banner()
+        self.update_map_zone()
 
     def table_clicked(self, row, col):
         """
@@ -949,6 +966,73 @@ class Window(QMainWindow, Ui_MainWindow):
                 logger.info("setting position to lon %s, lat %s", *position)
 
     #--------------------------------------------------
+    #             WoRMS name check
+    #--------------------------------------------------
+
+    def check_name(self):
+        """
+        Vérifier le nom: look the family / species up in WoRMS, in the background
+        """
+        if self.mode not in ("EDIT", "CREATE") or self.worms_request is not None:
+            return
+        espece = self.desc_espece.text().strip()
+        if not espece:
+            self.show_name_message("Écrivez d'abord le nom de l'espèce, puis cliquez sur « Vérifier le nom ».")
+            return
+        self.worms_request = self.worms.start(self.desc_famille.text(), espece)
+        self.btn_check_name.setEnabled(False)
+        self.btn_check_name.setText("Recherche…")
+        logger.info("WoRMS lookup %s: %s / %s", self.worms_request, self.desc_famille.text(), espece)
+
+    def cancel_name_check(self):
+        """
+        Forget the awaited lookup (its result will be ignored)
+        """
+        self.worms_request = None
+        self.btn_check_name.setEnabled(True)
+        self.btn_check_name.setText("Vérifier le nom")
+
+    def worms_result(self, request_id, result):
+        """
+        Answer of WoRMS (GUI thread): propose the changes
+        """
+        if request_id != self.worms_request:            # cancelled, or another fiche meanwhile
+            return
+        self.cancel_name_check()
+        if self.mode not in ("EDIT", "CREATE"):
+            return
+        if result.error:
+            self.show_name_message(result.error, QMessageBox.Warning)
+            return
+        if not result.candidates:
+            hint = ("" if result.with_genus or len(result.espece.split()) > 1 else
+                    "\n\nAstuce : écrivez aussi le genre (par exemple « Cypraea tigris ») : "
+                    "WoRMS pourra alors corriger l'orthographe.")
+            family = f" dans la famille {result.famille}" if result.famille else ""
+            self.show_name_message(f"WoRMS ne connaît pas l'espèce « {result.espece} »{family}.{hint}")
+            return
+        current = {"Famille": self.desc_famille.text(), "Espece": self.desc_espece.text(),
+                   "Auteur": self.desc_auteur.text()}
+        dialog = class_worms.WormsDialog(result, current, self)
+        self.worms_dialog = dialog
+        if dialog.exec_() != QtWidgets.QDialog.Accepted:
+            return
+        changes = dialog.changes()
+        fields = {"Famille": self.desc_famille, "Espece": self.desc_espece, "Auteur": self.desc_auteur}
+        for key, value in changes.items():
+            fields[key].setText(value)
+        if changes:
+            logger.info("WoRMS changes applied: %s", changes)
+            self.update_status("Fiche mise à jour d'après WoRMS : pensez à enregistrer", temporary=True)
+
+    def show_name_message(self, text, icon=QMessageBox.Information):
+        msg = QMessageBox(self)
+        msg.setIcon(icon)
+        msg.setWindowTitle("Vérifier le nom")
+        msg.setText(text)
+        msg.exec_()
+
+    #--------------------------------------------------
     #             backup db
     #--------------------------------------------------
 
@@ -1083,10 +1167,11 @@ class Window(QMainWindow, Ui_MainWindow):
         if dialog.exec_() != QtWidgets.QDialog.Accepted:
             return
         criteria = dialog.criteria()
-        if "missing" in self.advanced_criteria:          # "fiches à compléter" filter has no input: keep it
-            criteria["missing"] = self.advanced_criteria["missing"]
+        for key in ("missing", "zone"):                 # filters with no input in the dialog: kept
+            if key in self.advanced_criteria:
+                criteria[key] = self.advanced_criteria[key]
         self.advanced_criteria = criteria
-        self.filter_origin = "search"
+        self.filter_origin = "search" if set(criteria) - {"zone"} else ("zone" if criteria else None)
         self.filter_db()
         if self.advanced_criteria:
             self.update_status(f"Recherche avancée : {len(self.db.subset_data)} résultat(s)", temporary=True)
@@ -1139,9 +1224,53 @@ class Window(QMainWindow, Ui_MainWindow):
                                                 f"Choisissez une fiche, puis cliquez sur Modifier.")
             else:
                 self.search_banner_text.setText(f"Bravo ! Il n'y a plus de fiche {description}.")
+        elif self.filter_origin == "zone":
+            count = len(self.db.subset_data)
+            self.search_banner_text.setText(f"Carte : {count} coquillage{'s' if count > 1 else ''} "
+                                            f"dans la {description}")
         else:
             self.search_banner_text.setText(f"Recherche avancée : {description}")
         self.search_banner.show()
+
+    #--------------------------------------------------
+    #             map zone
+    #--------------------------------------------------
+
+    def toggle_zone_mode(self, checked):
+        """
+        Zone button of the map: the next drag on the map draws the zone
+        """
+        self.map.enable_zone_selection(checked)
+        if checked:
+            self.update_status("Tracez un rectangle sur la carte (cliquez, glissez, relâchez)", temporary=True)
+
+    def apply_map_zone(self, bounds):
+        """
+        A zone was drawn on the map: list the shells placed inside it
+        """
+        self.btn_map_zone.blockSignals(True)
+        self.btn_map_zone.setChecked(False)
+        self.btn_map_zone.blockSignals(False)
+        if self.filter_origin == "completeness":        # leave the "fiches à compléter" list
+            self.advanced_criteria = {}
+        self.advanced_criteria = dict(self.advanced_criteria, zone=bounds)
+        self.filter_origin = "search" if set(self.advanced_criteria) - {"zone"} else "zone"
+        logger.info("Map zone %s", bounds)
+        self.filter_db()
+        count = len(self.db.subset_data)
+        self.update_status(f"{count} coquillage{'s' if count > 1 else ''} dans la zone", temporary=True)
+
+    def update_map_zone(self):
+        """
+        Zone rectangle and a dot per listed shell on the map while a zone filters the list
+        """
+        zone = self.advanced_criteria.get("zone")
+        self.map.show_zone(zone)
+        positions = []
+        if zone:
+            positions = [(float(r["lon"]), float(r["lat"])) for r in self.db.subset_data.to_dict("records")
+                         if geo.is_valid(r.get("lon"), r.get("lat"))]
+        self.map.set_points(positions)
 
     def list_is_filtered(self):
         return bool(self.advanced_criteria or self.search_famille.text() or self.search_espece.text())

@@ -26,11 +26,12 @@ The interface is in French, and the built-in user manual opens with the **Aide**
 coquille_explorer.py      Entry point: main window, menus, wiring of all the features
 class_db.py               SQLite access (Coquillages + Images tables), schema upgrades, backups
 class_config.py           Reads config/config.json, resolves paths (script or frozen exe)
-class_map.py              Vector world map (pyqtgraph) and shell position
+class_map.py              Vector world map (pyqtgraph), shell position, zone selection
 class_image.py            Photo display
 class_viewer.py           Full-screen photo viewer
 class_entry_popup.py      Read-only pop-up of one record (opened from the statistics)
-class_search.py           Advanced search dialog (Outils > Recherche avancée)
+class_search.py           Advanced search dialog (Outils > Recherche avancée) and the list filters (incl. map zone)
+class_worms.py            "Vérifier le nom": WoRMS web service lookup (background thread) and its dialog
 class_stats.py            Statistics window (Outils > Statistiques)
 class_print.py            Printable record and catalogue (preview, print, PDF)
 class_export.py           Excel export

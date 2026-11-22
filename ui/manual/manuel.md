@@ -71,6 +71,24 @@ Ses coordonnées sont écrites au-dessus de la carte.
 
 ![La carte agrandie sur l'océan Indien](img/08_carte_zoom.jpg)
 
+### Afficher les coquillages d'une région
+
+La carte peut aussi trier votre collection : par exemple, tous les coquillages
+trouvés autour de Madagascar.
+
+1. Cliquez sur le bouton **Zone** **(1)**, au-dessus de la carte.
+2. Sur la carte, gardez le bouton gauche de la souris enfoncé et tracez un rectangle
+   autour de la région **(2)**.
+3. La liste n'affiche plus que les coquillages trouvés dans ce rectangle **(3)**.
+   Ils sont marqués d'un point orange sur la carte.
+
+![Les coquillages trouvés dans une région de la carte](img/08b_carte_zone.jpg)
+
+Pour revoir toute la collection, cliquez sur **Effacer** dans le bandeau orange.
+
+!!! note "Bon à savoir"
+    Les coquillages sans position sur la carte n'apparaissent pas dans une zone.
+
 ---
 
 ## Ajouter un coquillage
@@ -115,6 +133,29 @@ Ses coordonnées sont écrites au-dessus de la carte.
 !!! tip "Changer la photo ou l'endroit"
     Pendant la modification, cliquez sur la **photo** pour en choisir une autre,
     ou sur la **carte** pour déplacer l'épingle.
+
+### Vérifier le nom de l'espèce
+
+Spira peut comparer le nom avec **WoRMS**, le registre mondial des espèces marines.
+Il corrige l'orthographe, donne l'auteur et l'année, et vous prévient si
+l'espèce a changé de nom.
+
+1. Pendant une modification (ou pour un nouveau coquillage), écrivez la **Famille**
+   et l'**Espèce**.
+2. Cliquez sur **Vérifier le nom**, juste au-dessus de la case Espèce **(1)**.
+3. Une fenêtre montre ce que WoRMS connaît **(2)**, et les cases qui peuvent être
+   mises à jour **(3)**. Décochez ce que vous voulez garder tel quel.
+4. Cliquez sur **Mettre à jour la fiche**, puis sur **Enregistrer**.
+
+![La vérification du nom avec WoRMS](img/13b_verifier_nom.jpg)
+
+!!! note "Il faut internet"
+    La vérification a besoin d'une connexion à internet. Sans connexion,
+    Spira vous le dit simplement : vous pouvez continuer à travailler normalement.
+
+!!! tip "Le genre aide beaucoup"
+    Vous pouvez écrire l'espèce seule (« tigris ») ou avec le genre (« Cypraea tigris »).
+    Avec le genre, WoRMS peut aussi corriger une faute de frappe.
 
 ### Si vous oubliez d'enregistrer
 
@@ -308,6 +349,10 @@ Spira fait des **copies de votre collection** tout seul :
 
 **La carte est trop agrandie.**
 : Double-cliquez dessus pour revoir le monde entier.
+
+**« Vérifier le nom » dit qu'il ne peut pas joindre WoRMS.**
+: L'ordinateur n'est pas connecté à internet, ou le site de WoRMS est momentanément
+  indisponible. Réessayez plus tard : votre fiche n'a pas été modifiée.
 
 **J'ai supprimé un coquillage par erreur.**
 : Cliquez tout de suite sur **Annuler la suppression**, en bas à droite.

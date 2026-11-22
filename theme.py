@@ -72,6 +72,7 @@ MAP_OCEAN_LABEL = "#3F6C88"     # ocean names, italic (4.7:1 on ocean)
 
 FONT_FAMILY     = "Segoe UI"
 FONT_SIZE       = 10.5   # 14 px, as in the mockup
+CHECK_NAME_HEIGHT = 22     # "Vérifier le nom" button on the Espèce label line
 
 #--------------------------------------------------------------------------------------------
 #                                   Icons (stroke SVG, recoloured at runtime)
@@ -97,6 +98,8 @@ ICONS = {
     "folder":   '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
     "book":     '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
     "filter":   '<path d="M4 5h16l-6 8v5l-4 2v-7Z"/>',
+    "zone":     '<path d="M4 8V4h4"/><path d="M16 4h4v4"/><path d="M20 16v4h-4"/><path d="M8 20H4v-4"/><path d="M11 4h2"/><path d="M11 20h2"/><path d="M4 11v2"/><path d="M20 11v2"/>',
+    "verify":   '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="m8 11 2 2 4-4"/>',
     "help":     '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2.2-2.3 3.5"/><path d="M12 17.2v.3"/>',
 }
 
@@ -249,6 +252,12 @@ QPushButton#btn_clear_search {{ min-height: 26px; padding: 0px 10px; border-radi
 QPushButton#btn_undo {{ min-height: 24px; padding: 0px 10px; border-radius: 6px; color: {ACCENT};
                         border-color: {ACCENT}; background: {ACCENT_TINT}; font-weight: 600; font-size: 9pt; }}
 QPushButton#btn_undo:hover {{ background: {SURFACE}; }}
+QPushButton#btn_check_name {{ min-height: {CHECK_NAME_HEIGHT}px; max-height: {CHECK_NAME_HEIGHT}px; padding: 0px 8px;
+                               border-radius: 6px; font-size: 8.5pt; color: {ACCENT_HOVER}; border-color: {ACCENT}; }}
+QPushButton#btn_check_name:hover {{ background: {ACCENT_TINT}; }}
+QPushButton#btn_check_name:disabled {{ color: {MUTED}; border-color: {BORDER}; background: {SURFACE_ALT}; }}
+QPushButton#btn_map_zone {{ min-height: 26px; padding: 0px 10px; border-radius: 6px; font-size: 9pt; }}
+QPushButton#btn_map_zone:checked {{ color: {ACCENT_HOVER}; border-color: {ACCENT}; background: {ACCENT_TINT}; font-weight: 600; }}
 
 /* ---------- table ---------- */
 QTableWidget {{
@@ -578,8 +587,27 @@ def apply_window_skin(w):
         widget.setFixedHeight(84)
     w.desc_variante.setProperty("locked", True)
     w.desc_variante.setToolTip("Numéro de variante calculé automatiquement")
+    # "Vérifier le nom" (WoRMS) on the Espèce label line, shown while editing; both label
+    # lines of that row keep the button height so the fields never move
+    w.btn_check_name = QPushButton("Vérifier le nom")
+    w.btn_check_name.setObjectName("btn_check_name")
+    w.btn_check_name.setIcon(svg_icon("verify", ACCENT_HOVER, 13))
+    w.btn_check_name.setCursor(Qt.PointingHandCursor)
+    w.btn_check_name.setToolTip("Comparer la famille, l'espèce et l'auteur avec WoRMS,\n"
+                                "le registre mondial des espèces marines (connexion internet nécessaire)")
+    for label in (w.label_3, w.label_4):
+        label.setMinimumHeight(CHECK_NAME_HEIGHT + 2)       # + the button border
+    espece_label = QHBoxLayout()
+    espece_label.setContentsMargins(0, 0, 0, 0)
+    espece_label.addWidget(_set_role(w.label_4, "fieldLabel"))
+    espece_label.addStretch(1)
+    espece_label.addWidget(w.btn_check_name)
+    espece_cell = QVBoxLayout()
+    espece_cell.setSpacing(6)
+    espece_cell.addLayout(espece_label)
+    espece_cell.addWidget(w.desc_espece)
     fields.addLayout(_field(w.label_3,  w.desc_famille),    0, 0)
-    fields.addLayout(_field(w.label_4,  w.desc_espece),     0, 1)
+    fields.addLayout(espece_cell,                           0, 1)
     fields.addLayout(_field(w.label_5,  w.desc_variante),   1, 0)
     fields.addLayout(_field(w.label_6,  w.desc_auteur),     1, 1)
     fields.addLayout(_field(w.label_7,  w.desc_localite),   2, 0, 1, 2)
@@ -626,6 +654,16 @@ def apply_window_skin(w):
         hint = _label("", "accentHint" if hint_name == "lbl_photo_hint" else "muted")
         setattr(w, hint_name, hint)
         row.addWidget(hint)
+        if frame is w.frame_2:
+            w.btn_map_zone = QPushButton("Zone")
+            w.btn_map_zone.setObjectName("btn_map_zone")
+            w.btn_map_zone.setIcon(svg_icon("zone", INK, 14))
+            w.btn_map_zone.setCheckable(True)
+            w.btn_map_zone.setCursor(Qt.PointingHandCursor)
+            w.btn_map_zone.setToolTip("Tracer un rectangle sur la carte pour afficher\n"
+                                      "les coquillages trouvés dans cette zone")
+            row.addSpacing(6)
+            row.addWidget(w.btn_map_zone)
         box.addLayout(row)
         plot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         stack = QGridLayout()     # plot + centred placeholder text on top of it

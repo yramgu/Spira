@@ -31,7 +31,7 @@ except ImportError:
 try:
     from PyQt5.QtCore import Qt, QRectF
     from PyQt5.QtGui import QBrush, QColor, QFont, QPainterPath, QPen, QTransform
-    from PyQt5.QtWidgets import QGraphicsPathItem
+    from PyQt5.QtWidgets import QGraphicsPathItem, QGraphicsRectItem
 except ImportError:
     logger.exception("pyQT5 import failed. Version 5.15.9 verified to work")
     os._exit(0)
@@ -125,6 +125,11 @@ class MapPlot():
         self.lat               = None
         # optional callback(lon, lat) called whenever the position changes
         self.position_changed  = None
+        # zone selection: while zone_mode is on, a left drag draws a rectangle (instead of
+        # zooming) and zone_selected((lon_min, lat_min, lon_max, lat_max)) is called
+        self.zone_mode         = False
+        self.zone_selected     = None
+        self.zone_item         = None
 
         self.create_plot()
         self.load_map(map_file)
@@ -200,6 +205,89 @@ class MapPlot():
             self.plot.addItem(self.points)
         xy = [geo.project(lon, lat) for lon, lat in positions]
         self.points.setData(x=[p[0] for p in xy], y=[p[1] for p in xy])
+
+    #
+    # zone selection
+    #
+    def enable_zone_selection(self, enabled):
+        """
+        Next left drag draws a zone instead of zooming (until a zone is drawn or disabled)
+        """
+        view = self.plot.getViewBox()
+        if not hasattr(self, "_view_drag"):
+            # pyqtgraph calls item.mouseDragEvent(ev): an instance attribute takes over
+            self._view_drag = view.mouseDragEvent
+            view.mouseDragEvent = self._drag
+        self.zone_mode = enabled
+        if enabled:
+            self.plot.viewport().setCursor(Qt.CrossCursor)
+        else:
+            self.plot.viewport().unsetCursor()
+
+    def _drag(self, ev, axis=None):
+        if not self.zone_mode or ev.button() != Qt.LeftButton:
+            return self._view_drag(ev, axis)
+        ev.accept()
+        view = self.plot.getViewBox()
+        start = view.mapSceneToView(ev.buttonDownScenePos())
+        end = view.mapSceneToView(ev.scenePos())
+        rect = QRectF(start, end).normalized()
+        self._draw_zone(rect)
+        if ev.isFinish():
+            bounds = self.rect_to_bounds(rect)
+            if bounds is None:                  # too small or outside the world: try again
+                self._draw_zone(None)
+                return
+            self.enable_zone_selection(False)
+            if self.zone_selected is not None:
+                self.zone_selected(bounds)
+
+    @staticmethod
+    def rect_to_bounds(rect):
+        """
+        Rectangle in map coordinates -> (lon_min, lat_min, lon_max, lat_max), clipped to the
+        world; None if it is (nearly) empty
+        """
+        _, y_limit = geo.project(0, geo.LAT_LIMIT)
+        x0, x1 = max(rect.left(), -180.0), min(rect.right(), 180.0)
+        y0, y1 = max(rect.top(), -y_limit), min(rect.bottom(), y_limit)
+        if x1 - x0 < 0.5 or y1 - y0 < 0.5:
+            return None
+        lon0, lat0 = geo.unproject(x0, y0)
+        lon1, lat1 = geo.unproject(x1, y1)
+        return (round(lon0, 2), round(min(lat0, lat1), 2), round(lon1, 2), round(max(lat0, lat1), 2))
+
+    def show_zone(self, bounds):
+        """
+        Draw the zone (lon_min, lat_min, lon_max, lat_max) on the map; None removes it
+        """
+        if bounds is None:
+            self._draw_zone(None)
+            return
+        lon0, lat0, lon1, lat1 = bounds
+        x0, y0 = geo.project(lon0, lat0)
+        x1, y1 = geo.project(lon1, lat1)
+        self._draw_zone(QRectF(x0, y0, x1 - x0, y1 - y0).normalized())
+
+    def _draw_zone(self, rect):
+        if rect is None:
+            if self.zone_item is not None:
+                self.zone_item.hide()
+            return
+        if self.zone_item is None:
+            self.zone_item = QGraphicsRectItem()
+            pen = QPen(QColor(self.marker_color))
+            pen.setCosmetic(True)
+            pen.setWidthF(1.6)
+            pen.setStyle(Qt.DashLine)
+            self.zone_item.setPen(pen)
+            fill = QColor(self.marker_color)
+            fill.setAlpha(36)
+            self.zone_item.setBrush(QBrush(fill))
+            self.zone_item.setZValue(8)
+            self.plot.addItem(self.zone_item)
+        self.zone_item.setRect(rect)
+        self.zone_item.show()
 
     def _user_zoomed(self, *args):
         self.fit_on_resize = False

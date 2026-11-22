@@ -312,6 +312,18 @@ def main():
     save(grab_window(app, w), "08_carte_zoom", crop=rect_of(w.frame_2, w).adjusted(-14, -14, 14, 14))
     w.map.reset_view()
 
+    # ---- map zone (the drawn rectangle is applied directly, as at the end of the drag)
+    w.apply_map_zone((40.0, -28.0, 66.0, -10.0))
+    view.setRange(xRange=(18, 88), yRange=(geo.project(0, -40)[1], geo.project(0, 4)[1]), padding=0)
+    row = select("omaria")
+    results = rect_of(w.table, w)
+    results.setBottom(row_rect(w.table.rowCount() - 1).bottom())
+    save(grab_window(app, w, [(rect_of(w.btn_map_zone, w), 1), (rect_of(w.plt_map, w), 2),
+                              (rect_of(w.search_banner, w).united(results), 3)]), "08b_carte_zone")
+    w.btn_clear_search.click()
+    w.map.reset_view()
+    settle(app)
+
     # ---- new shell
     w.btn_new_entry.click()
     settle(app)
@@ -340,6 +352,31 @@ def main():
     settle(app)                     # let the layout settle before measuring the outlines
     save(grab_window(app, w, [(rect_of(w.badge, w), 1), (rect_of(w.desc_stockage, w), 2),
                               (rect_of(w.btn_cancel_edit, w).united(rect_of(w.btn_save, w)), 3)]), "13_modifier")
+
+    # ---- WoRMS name check: fixed answer, so that this tool works offline
+    import class_worms
+    from PyQt5.QtWidgets import QFrame
+    w.desc_espece.setText("Tigris")
+    w.desc_auteur.setText("")
+    result = class_worms.Result(famille="Cypraeidae", espece="Tigris", candidates=[
+        class_worms.Candidate(aphia_id=216843, name="Cypraea tigris", authority="Linnaeus, 1758",
+                              family="Cypraeidae", note="Nom accepté", family_match=True)])
+    base = grab_window(app, w, [(rect_of(w.btn_check_name, w), 1)])
+    dialog = class_worms.WormsDialog(result, {"Famille": "Cypraeidae", "Espece": "Tigris", "Auteur": ""}, w)
+    dialog_pixmap = grab_dialog(app, dialog)
+    changes = [rect_of(check, dialog) for check, _ in dialog.checks.values()]
+    annotate(dialog_pixmap, [(rect_of(dialog.findChild(QFrame, "wormsCard"), dialog), 2),
+                             (changes[0].united(changes[-1]), 3)])
+    painter = QPainter(base)
+    dx, dy = base.width() - dialog_pixmap.width() - 40, 96
+    painter.fillRect(QRect(dx + 4, dy + 4, dialog_pixmap.width(), dialog_pixmap.height()), QColor(0, 0, 0, 40))
+    painter.drawPixmap(dx, dy, dialog_pixmap)
+    painter.setPen(QPen(QColor("#C9D3D1"), 1))
+    painter.drawRect(QRect(dx, dy, dialog_pixmap.width() - 1, dialog_pixmap.height() - 1))
+    painter.end()
+    save(base, "13b_verifier_nom")
+    w.desc_espece.setText("tigris")
+    w.desc_auteur.setText("Linnaeus, 1758")
 
     # ---- forgot to save
     captures["Modifications non enregistrées"] = "14_question_enregistrer"

@@ -58,6 +58,8 @@ CHOICES = ["Tous", "Avec", "Sans"]
 # Besides the fields above, criteria may hold {"missing": <text or number key>}: shells where
 # that information is empty (used by Statistiques > Fiches à compléter). It has no input
 # in the dialog. Photo and position use "photo" / "position": "Sans" instead.
+# They may also hold {"zone": (lon_min, lat_min, lon_max, lat_max)}: shells placed inside
+# that rectangle of the map (drawn with the Zone button of the map).
 
 
 def is_missing(row, key):
@@ -115,10 +117,39 @@ def parse_number_filter(text):
 
 def clean_criteria(criteria):
     """
-    Keep only the filled criteria ("Tous" and empty texts are dropped)
+    Keep only the filled criteria ("Tous" and empty texts are dropped; the zone is kept as is)
     """
-    return {key: value.strip() for key, value in (criteria or {}).items()
-            if value and value.strip() and value.strip() != "Tous"}
+    cleaned = {}
+    for key, value in (criteria or {}).items():
+        if not isinstance(value, str):
+            if value:
+                cleaned[key] = value
+        elif value.strip() and value.strip() != "Tous":
+            cleaned[key] = value.strip()
+    return cleaned
+
+
+def in_zone(lon, lat, zone):
+    """
+    True if (lon, lat) is a position inside zone = (lon_min, lat_min, lon_max, lat_max)
+    """
+    if not geo.is_valid(lon, lat):
+        return False
+    lon_min, lat_min, lon_max, lat_max = zone
+    return lon_min <= float(lon) <= lon_max and lat_min <= float(lat) <= lat_max
+
+
+def describe_zone(zone):
+    """
+    (40, -27, 66, -11) -> "zone 27° S – 11° S, 40° E – 66° E"
+    """
+    def lat_text(lat):
+        return f"{abs(lat):.0f}° {'N' if lat >= 0 else 'S'}"
+
+    def lon_text(lon):
+        return f"{abs(lon):.0f}° {'E' if lon >= 0 else 'O'}"
+    lon_min, lat_min, lon_max, lat_max = zone
+    return f"zone {lat_text(lat_min)} – {lat_text(lat_max)}, {lon_text(lon_min)} – {lon_text(lon_max)}"
 
 
 def validate(criteria):
@@ -163,6 +194,8 @@ def filter_mask(data, criteria, ids_with_image=()):
             tests.append(lambda row, w=wanted: geo.is_valid(row.get("lon"), row.get("lat")) == w)
     if criteria.get("missing") in LABELS:
         tests.append(lambda row, k=criteria["missing"]: is_missing(row, k))
+    if criteria.get("zone"):
+        tests.append(lambda row, z=criteria["zone"]: in_zone(row.get("lon"), row.get("lat"), z))
     records = data.to_dict("records")
     return pd.Series([all(test(row) for test in tests) for row in records], index=data.index)
 
@@ -185,6 +218,9 @@ def describe(criteria):
     missing = clean_criteria(criteria).get("missing")
     if missing in LABELS:
         parts.append(f"sans {LABELS[missing].lower()}")
+    zone = clean_criteria(criteria).get("zone")
+    if zone:
+        parts.append(describe_zone(zone))
     return " · ".join(parts)
 
 #--------------------------------------------------------------------------------------------
@@ -212,6 +248,8 @@ class AdvancedSearchDialog(QDialog):
         self.data = data
         self.ids_with_image = list(ids_with_image)
         self.inputs = {}
+        # the map zone has no input here; the window keeps it, so the count includes it
+        self.zone = (criteria or {}).get("zone")
         self.setObjectName("searchDialog")
         self.setWindowTitle("Recherche avancée")
         self.setStyleSheet(DIALOG_STYLE)
@@ -326,8 +364,11 @@ class AdvancedSearchDialog(QDialog):
             self._set_result(f"Format non reconnu : {', '.join(invalid)}", "error")
             self.btn_apply.setEnabled(False)
             return
-        count = int(filter_mask(self.data, criteria, self.ids_with_image).sum())
-        if not criteria:
+        counted = dict(criteria, zone=self.zone) if self.zone else criteria
+        count = int(filter_mask(self.data, counted, self.ids_with_image).sum())
+        if not criteria and self.zone:
+            self._set_result(f"Aucun champ rempli : les {count} fiches de la zone de la carte seront affichées", "none")
+        elif not criteria:
             self._set_result(f"Aucun champ rempli : les {len(self.data)} fiches seront affichées", "none")
         elif count == 0:
             self._set_result("Aucun coquillage ne correspond", "none")
