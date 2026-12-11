@@ -43,6 +43,7 @@ SHEET_FIELDS = [
 ]
 
 PHOTO_URL = QUrl("sheet://photo")
+PHOTO2_URL = QUrl("sheet://photo2")
 MAP_URL   = QUrl("sheet://map")
 # printed map size (document pixels, 96 per inch): the full printable width of an A4 page
 # (174 mm, see make_printer), height capped so the sheet stays on one page
@@ -79,16 +80,20 @@ def _text(value):
     return html.escape(text).replace("\n", "<br>") if text else "—"
 
 
-def build_sheet(data, raw_image=None, map_image=None):
+def build_sheet(data, raw_image=None, map_image=None, raw_image2=None):
     """
-    QTextDocument of one shell: name, photo, details, location map.
-    `data` is a db row (dict or pandas Series), `map_image` an optional QImage.
+    QTextDocument of one shell: name, photo(s), details, location map.
+    `data` is a db row (dict or pandas Series), `map_image` an optional QImage,
+    `raw_image2` an optional second photo printed beside the first one.
     """
     document = QTextDocument()
     document.setDocumentMargin(0)
-    photo = pixmap_from_bytes(raw_image)
-    if not photo.isNull():
-        document.addResource(QTextDocument.ImageResource, PHOTO_URL, photo.toImage())
+    photos = []         # (url, pixmap) of the readable photos
+    for url, raw in ((PHOTO_URL, raw_image), (PHOTO2_URL, raw_image2)):
+        pixmap = pixmap_from_bytes(raw)
+        if not pixmap.isNull():
+            document.addResource(QTextDocument.ImageResource, url, pixmap.toImage())
+            photos.append((url, pixmap))
     if map_image is not None and not map_image.isNull():
         document.addResource(QTextDocument.ImageResource, MAP_URL, map_image)
 
@@ -101,14 +106,18 @@ def build_sheet(data, raw_image=None, map_image=None):
         map_scale = min(MAP_WIDTH / map_image.width(), MAP_MAX_HEIGHT / map_image.height())
         map_width, map_height = map_image.width() * map_scale, map_image.height() * map_scale
 
-    # photo at most 640 x 380 px (~17 x 10 cm), smaller with a map so that everything fits
-    # on one page
+    # photos in at most 640 x 380 px (~17 x 10 cm), smaller with a map so that everything fits
+    # on one page; two photos are put side by side at the same height
     photo_html = ""
-    if not photo.isNull():
+    if photos:
         photo_max_height = PHOTO_MAX_HEIGHT if map_height else 380
-        scale = min(640 / photo.width(), photo_max_height / photo.height(), 1.0)
-        photo_html = (f'<p align="center"><img src="{PHOTO_URL.toString()}" '
-                      f'width="{int(photo.width() * scale * k)}" height="{int(photo.height() * scale * k)}"></p>')
+        gap = 16 if len(photos) > 1 else 0
+        ratios = [pixmap.width() / pixmap.height() for _, pixmap in photos]
+        height = min(photo_max_height, (640 - gap) / sum(ratios), *(pixmap.height() for _, pixmap in photos))
+        images = [f'<img src="{url.toString()}" width="{int(ratio * height * k)}" height="{int(height * k)}">'
+                  for (url, _), ratio in zip(photos, ratios)]
+        photo_html = '<p align="center">' + ("&nbsp;&nbsp;&nbsp;&nbsp;".join(images)) + '</p>'
+
 
     # details in a bordered table, two fields per row; a long comment gets a whole row.
     # Labels and values at the same size, labels told apart by their colour and background

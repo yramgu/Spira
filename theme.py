@@ -31,6 +31,7 @@ from PyQt5.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QPushButton, QSizePolicy, QVBoxLayout, QWidget
 )
+from pyqtgraph import PlotWidget
 
 #--------------------------------------------------------------------------------------------
 #                                   Colours
@@ -256,7 +257,7 @@ QPushButton#btn_check_name {{ min-height: {CHECK_NAME_HEIGHT}px; max-height: {CH
                                border-radius: 6px; font-size: 8.5pt; color: {ACCENT_HOVER}; border-color: {ACCENT}; }}
 QPushButton#btn_check_name:hover {{ background: {ACCENT_TINT}; }}
 QPushButton#btn_check_name:disabled {{ color: {MUTED}; border-color: {BORDER}; background: {SURFACE_ALT}; }}
-QPushButton#btn_map_zone {{ min-height: 26px; padding: 0px 10px; border-radius: 6px; font-size: 9pt; }}
+QPushButton#btn_map_zone, QPushButton#btn_photo2 {{ min-height: 26px; padding: 0px 10px; border-radius: 6px; font-size: 9pt; }}
 QPushButton#btn_map_zone:checked {{ color: {ACCENT_HOVER}; border-color: {ACCENT}; background: {ACCENT_TINT}; font-weight: 600; }}
 
 /* ---------- table ---------- */
@@ -664,11 +665,26 @@ def apply_window_skin(w):
                                       "les coquillages trouvés dans cette zone")
             row.addSpacing(6)
             row.addWidget(w.btn_map_zone)
+        else:
+            # adds / removes the second photo while editing (keeps its room when hidden,
+            # so the header does not change height)
+            w.btn_photo2 = QPushButton("2e photo")
+            w.btn_photo2.setObjectName("btn_photo2")
+            w.btn_photo2.setCursor(Qt.PointingHandCursor)
+            policy = w.btn_photo2.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            w.btn_photo2.setSizePolicy(policy)
+            row.addSpacing(6)
+            row.addWidget(w.btn_photo2)
         box.addLayout(row)
         plot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         stack = QGridLayout()     # plot + centred placeholder text on top of it
         stack.setContentsMargins(0, 0, 0, 0)
-        stack.addWidget(plot, 0, 0)
+        plots = QHBoxLayout()     # photo card: second photo beside the first (split view)
+        plots.setContentsMargins(0, 0, 0, 0)
+        plots.setSpacing(8)
+        plots.addWidget(plot, 1)
+        stack.addLayout(plots, 0, 0)
         box.addLayout(stack, 1)
         _replace_layout(frame, box)
         if frame is w.frame:
@@ -676,6 +692,13 @@ def apply_window_skin(w):
             w.lbl_photo_empty.setAlignment(Qt.AlignCenter)
             w.lbl_photo_empty.setAttribute(Qt.WA_TransparentForMouseEvents)   # clicks reach the plot
             stack.addWidget(w.lbl_photo_empty, 0, 0)
+            # second photo, beside the first one (split view); hidden while there is none
+            w.plt_image2 = PlotWidget(frame)
+            w.plt_image2.setObjectName("plt_image2")
+            w.plt_image2.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            w.plt_image2.setCursor(Qt.PointingHandCursor)
+            w.plt_image2.hide()                 # hidden: takes no room, the first photo gets it all
+            plots.addWidget(w.plt_image2, 1)
     w.lbl_photo_hint.setText("Cliquez pour remplacer")
     w.plt_map.setToolTip("Glissez pour zoomer · double-cliquez pour revoir toute la carte")
     w.plt_image.setCursor(Qt.PointingHandCursor)

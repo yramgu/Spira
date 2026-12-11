@@ -16,6 +16,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 import geo
@@ -38,6 +39,7 @@ FIELDS = [
 ]
 
 PHOTO_W, PHOTO_H = 340, 255
+PHOTO2_W = 220          # width of each photo when there are two, side by side
 
 DIALOG_STYLE = f"""
 QDialog#entryPopup {{ background: {theme.SURFACE}; }}
@@ -78,10 +80,11 @@ class EntryPopup(QDialog):
     """
     show_in_collection = pyqtSignal(int)
 
-    def __init__(self, row, raw_image, parent=None):
+    def __init__(self, row, raw_image, parent=None, raw_image2=None):
         super().__init__(parent)
         self.entry_id = int(row["Id"])
         self.raw_image = raw_image
+        self.raw_image2 = raw_image2
         self.caption = f"{_text(row['Famille'])} · {_text(row['Espece'])} · variante {_text(row['Variante'])}"
         self.setObjectName("entryPopup")
         self.setWindowTitle(f"Fiche : {_text(row['Espece'])}")
@@ -114,26 +117,37 @@ class EntryPopup(QDialog):
         body.setSpacing(24)
         photo_box = QVBoxLayout()
         photo_box.setSpacing(6)
-        frame = QFrame()
-        frame.setObjectName("popupPhoto")
-        frame.setFixedSize(PHOTO_W, PHOTO_H)
-        frame_layout = QVBoxLayout(frame)
-        frame_layout.setContentsMargins(0, 0, 0, 0)
-        self.photo = ClickableLabel()
-        self.photo.setAlignment(Qt.AlignCenter)
-        pixmap = pixmap_from_bytes(raw_image)
-        if pixmap.isNull():
-            self.photo.setText("Pas de photo")
-            self.photo.setStyleSheet(f"color: {theme.DISABLED_TEXT};")
-        else:
-            self.photo.setPixmap(pixmap.scaled(PHOTO_W, PHOTO_H, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            self.photo.setCursor(Qt.PointingHandCursor)
-            self.photo.setToolTip("Cliquez pour voir la photo en grand")
-            self.photo.clicked.connect(self.open_photo)
-        frame_layout.addWidget(self.photo)
-        photo_box.addWidget(frame)
-        if not pixmap.isNull():
-            hint = QLabel("Cliquez sur la photo pour l'agrandir")
+        # one photo, or two side by side when the shell has a second one
+        pixmap2 = pixmap_from_bytes(raw_image2)
+        two = not pixmap2.isNull()
+        photos_row = QHBoxLayout()
+        photos_row.setSpacing(8)
+        pixmap = QPixmap()
+        for slot, raw in ((1, raw_image), (2, raw_image2)) if two else ((1, raw_image),):
+            width = PHOTO2_W if two else PHOTO_W
+            frame = QFrame()
+            frame.setObjectName("popupPhoto")
+            frame.setFixedSize(width, PHOTO_H)
+            frame_layout = QVBoxLayout(frame)
+            frame_layout.setContentsMargins(0, 0, 0, 0)
+            photo = ClickableLabel()
+            photo.setAlignment(Qt.AlignCenter)
+            shown = pixmap_from_bytes(raw)
+            if slot == 1:
+                pixmap, self.photo = shown, photo
+            if shown.isNull():
+                photo.setText("Pas de photo")
+                photo.setStyleSheet(f"color: {theme.DISABLED_TEXT};")
+            else:
+                photo.setPixmap(shown.scaled(width, PHOTO_H, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                photo.setCursor(Qt.PointingHandCursor)
+                photo.setToolTip("Cliquez pour voir la photo en grand")
+                photo.clicked.connect(lambda s=slot: self.open_photo(s))
+            frame_layout.addWidget(photo)
+            photos_row.addWidget(frame)
+        photo_box.addLayout(photos_row)
+        if not pixmap.isNull() or two:
+            hint = QLabel("Cliquez sur une photo pour l'agrandir" if two else "Cliquez sur la photo pour l'agrandir")
             hint.setObjectName("popupPhotoHint")
             hint.setAlignment(Qt.AlignCenter)
             photo_box.addWidget(hint)
@@ -177,8 +191,10 @@ class EntryPopup(QDialog):
         layout.addLayout(buttons)
         self.btn_show, self.btn_close = show, close
 
-    def open_photo(self):
-        self.viewer = PhotoViewer(self.raw_image, self.caption, self)
+    def open_photo(self, slot=1):
+        raw = self.raw_image if slot == 1 else self.raw_image2
+        caption = self.caption + (f" · photo {slot}/2" if self.raw_image2 is not None else "")
+        self.viewer = PhotoViewer(raw, caption, self)
         self.viewer.exec_()
 
     def _show_in_collection(self):

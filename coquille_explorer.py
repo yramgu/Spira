@@ -47,7 +47,7 @@ except ImportError:
     os._exit(0)
 
 # classes
-from class_db           import Db, DbError
+from class_db           import Db, DbError, KEEP
 from class_map          import MapPlot
 from class_image        import ImagePlot
 from testClass          import testClass
@@ -140,7 +140,8 @@ class Window(QMainWindow, Ui_MainWindow):
         #   selected_coquille_index is the db Id of the displayed shell (None if none)
         self.coquille_selected = False
         self.selected_coquille_index = None
-        self.image_changed = False
+        self.image_changed = False      # main photo
+        self.image2_changed = False     # second photo (added, replaced or removed)
         # field values when edit/create started, to detect unsaved changes
         self.edit_snapshot = None
         # Outils > Recherche avancée criteria applied to the list ({} = none), and where they
@@ -179,8 +180,9 @@ class Window(QMainWindow, Ui_MainWindow):
         self.worms.finished.connect(self.worms_result)
         self.worms_request = None
 
-        # Instanciate image
+        # Instanciate images: main photo, and the optional second one shown beside it
         self.image = ImagePlot(self.plt_image, background=theme.PHOTO_BG)
+        self.image2 = ImagePlot(self.plt_image2, background=theme.PHOTO_BG)
 
         # instanciate test
         self.test = testClass(self)
@@ -375,11 +377,11 @@ class Window(QMainWindow, Ui_MainWindow):
 
     def has_unsaved_changes(self):
         """
-        True if a field, the photo or the position changed since edit/create started
+        True if a field, a photo or the position changed since edit/create started
         """
         if self.mode not in ("EDIT", "CREATE") or self.edit_snapshot is None:
             return False
-        return self.image_changed or self.form_state() != self.edit_snapshot
+        return self.image_changed or self.image2_changed or self.form_state() != self.edit_snapshot
 
     def confirm_leave_edit(self):
         """
@@ -441,10 +443,27 @@ class Window(QMainWindow, Ui_MainWindow):
 
     def update_photo_placeholder(self):
         """
-        Text shown in the photo area when there is no image
+        Photo card: split view when there is a second photo, the button that adds /
+        removes it (edit modes), and the text shown in the photo area when there is no image
         """
         editing = self.mode in ("EDIT", "CREATE")
-        self.lbl_photo_hint.setText("Cliquez pour remplacer" if editing else "Cliquez pour agrandir")
+        has_second = self.image2.raw_image is not None
+        self.plt_image2.setVisible(has_second)
+        # a second photo only comes with a first one
+        self.btn_photo2.setVisible(editing and (has_second or self.image.raw_image is not None))
+        if has_second:
+            self.btn_photo2.setText("Retirer la 2e")
+            self.btn_photo2.setIcon(theme.svg_icon("close", theme.INK, 14))
+            self.btn_photo2.setToolTip("Retirer la deuxième photo")
+        else:
+            self.btn_photo2.setText("2e photo")
+            self.btn_photo2.setIcon(theme.svg_icon("plus", theme.INK, 14))
+            self.btn_photo2.setToolTip("Ajouter une deuxième photo, affichée à côté de la première\n"
+                                       "(par exemple l'autre face du coquillage)")
+        if editing:
+            self.lbl_photo_hint.setText("Cliquez sur une photo pour la remplacer" if has_second else "Cliquez pour remplacer")
+        else:
+            self.lbl_photo_hint.setText("Cliquez sur une photo pour l'agrandir" if has_second else "Cliquez pour agrandir")
         self.lbl_photo_hint.setVisible(self.image.raw_image is not None)
         if self.image.raw_image is not None:
             self.lbl_photo_empty.hide()
@@ -537,7 +556,11 @@ class Window(QMainWindow, Ui_MainWindow):
         # images
         self.image_clicked = pg.SignalProxy(self.plt_image.scene().sigMouseClicked,
                                             rateLimit=50,
-                                            slot=self.imageClickEvent)
+                                            slot=lambda event: self.imageClickEvent(event, 1))
+        self.image2_clicked = pg.SignalProxy(self.plt_image2.scene().sigMouseClicked,
+                                             rateLimit=50,
+                                             slot=lambda event: self.imageClickEvent(event, 2))
+        self.btn_photo2.clicked.connect(self.toggle_second_photo)
         self.map_clicked = pg.SignalProxy(self.plt_map.scene().sigMouseClicked,
                                             rateLimit=50,
                                             slot=self.mapClickEvent)
@@ -783,9 +806,13 @@ class Window(QMainWindow, Ui_MainWindow):
         self.selected_coquille_index = int(data["Id"])
         self.coquille_selected = True
 
-        # load image
-        self.image.load_image(self.db.get_image(self.selected_coquille_index))
+        # load images
+        image, image2 = self.db.get_images(self.selected_coquille_index)
+        self.image.load_image(image)
+        self.image2.load_image(image2)
         self.image_changed = False
+        self.image2_changed = False
+        self.update_photo_placeholder()
 
         # Update position
         self.map.update_position(lon=self.as_coord(data["lon"]), lat=self.as_coord(data["lat"]))
@@ -878,11 +905,12 @@ class Window(QMainWindow, Ui_MainWindow):
             if self.mode == "EDIT":
                 logger.info("Saving modified entry Id %s", self.selected_coquille_index)
                 image = self.image.raw_image if self.image_changed else None
-                self.db.update_coquillage(data, image=image)
+                image2 = self.image2.raw_image if self.image2_changed else KEEP
+                self.db.update_coquillage(data, image=image, image2=image2)
                 saved_id = self.selected_coquille_index
             elif self.mode == "CREATE":
                 logger.info("Saving new entry")
-                saved_id = self.db.add_entry(data, self.image.raw_image)
+                saved_id = self.db.add_entry(data, self.image.raw_image, self.image2.raw_image)
             else:
                 return False
         except DbError as error:
@@ -914,7 +942,10 @@ class Window(QMainWindow, Ui_MainWindow):
         self.desc_stockage.clear()
         self.desc_taille.clear()
         self.image.clear_image()
+        self.image2.clear_image()
         self.image_changed = False
+        self.image2_changed = False
+        self.update_photo_placeholder()
         self.map.update_position(None, None)
         self.update_description_header(None)
 
@@ -922,34 +953,67 @@ class Window(QMainWindow, Ui_MainWindow):
     #              Images
     #--------------------------------------------------
 
-    def imageClickEvent(self, event):
+    def imageClickEvent(self, event, slot=1):
         """
-        image clicked
+        photo clicked (slot 1: main photo, 2: second photo):
+        enlarged in VIEW mode, replaced by another file while editing
         """
         if event[0].button() != Qt.LeftButton or event[0].double():
             return
+        plot = self.image if slot == 1 else self.image2
         if self.mode == "VIEW":
             # enlarge the photo
-            if self.image.raw_image is not None:
+            if plot.raw_image is not None:
                 caption = f"{self.desc_famille.text()} · {self.desc_espece.text()} · variante {self.desc_variante.text()}"
-                self.photo_viewer = PhotoViewer(self.image.raw_image, caption, self)
+                if self.image2.raw_image is not None:
+                    caption += f" · photo {slot}/2"
+                self.photo_viewer = PhotoViewer(plot.raw_image, caption, self)
                 self.photo_viewer.exec_()
             return
         if self.mode in ("EDIT", "CREATE"):
-            # open dialog
-            filename = QtWidgets.QFileDialog.getOpenFileName(self,
-                                                             'Open File',
-                                                               self.config.path,
-                                                                'Image files (*.JPG; *.PNG; *.BMP; *.jpg; *.png; *.bmp)')[0]
-            if filename != "":
-                logger.info("Opening Image %s", filename)
-                with open(filename, 'rb') as f:
-                    raw_image = f.read()
-                if self.image.load_image(raw_image):
-                    self.image_changed = True
-                else:
-                    self.display_error(f"Cannot open image {filename}")
-                self.update_photo_placeholder()
+            self.choose_photo(slot)
+
+    def choose_photo(self, slot):
+        """
+        Pick an image file for photo `slot` (1 or 2), each one replaced on its own.
+        Returns True if a new photo was loaded.
+        """
+        filename = QtWidgets.QFileDialog.getOpenFileName(self,
+                                                         'Open File',
+                                                         self.config.path,
+                                                         'Image files (*.JPG; *.PNG; *.BMP; *.jpg; *.png; *.bmp)')[0]
+        if filename == "":
+            return False
+        logger.info("Opening Image %s for photo %s", filename, slot)
+        with open(filename, 'rb') as f:
+            raw_image = f.read()
+        plot = self.image if slot == 1 else self.image2
+        previous = plot.raw_image
+        if plot.load_image(raw_image):
+            if slot == 1:
+                self.image_changed = True
+            else:
+                self.image2_changed = True
+            loaded = True
+        else:
+            self.display_error(f"Cannot open image {filename}")
+            plot.load_image(previous)       # keep the photo that was there
+            loaded = False
+        self.update_photo_placeholder()
+        return loaded
+
+    def toggle_second_photo(self):
+        """
+        "2e photo" button (edit modes): add a second photo, or remove the one there is
+        """
+        if self.mode not in ("EDIT", "CREATE"):
+            return
+        if self.image2.raw_image is None:
+            self.choose_photo(2)
+        else:
+            self.image2.clear_image()
+            self.image2_changed = True
+            self.update_photo_placeholder()
 
     def mapClickEvent(self, event):
         """
@@ -1122,7 +1186,8 @@ class Window(QMainWindow, Ui_MainWindow):
         row = self.db.get_entry(entry_id)
         if row is None:
             return
-        popup = class_entry_popup.EntryPopup(row, self.db.get_image(entry_id), over)
+        image, image2 = self.db.get_images(entry_id)
+        popup = class_entry_popup.EntryPopup(row, image, over, raw_image2=image2)
         self.entry_popup = popup
         requested = []
         popup.show_in_collection.connect(requested.append)
@@ -1426,7 +1491,7 @@ class Window(QMainWindow, Ui_MainWindow):
                                 self.plt_map.viewport().rect())
             painter.end()
             map_image = pixmap.toImage()
-        document = class_print.build_sheet(data, self.image.raw_image, map_image)
+        document = class_print.build_sheet(data, self.image.raw_image, map_image, self.image2.raw_image)
         class_print.print_preview(document, self)
 
     def export_excel(self):

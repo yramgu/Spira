@@ -13,7 +13,8 @@ Data model (schema version 1.1):
     Coquillages.Id is an INTEGER PRIMARY KEY: it is assigned by SQLite on insert
     and NEVER changes afterwards (no renumbering on delete).
     Images.Id references Coquillages.Id with ON DELETE CASCADE, so a shell and
-    its image are always created/deleted together.
+    its images are always created/deleted together.
+    Images.Image is the main photo, Images.Image2 an optional second one (schema 1.4).
     Every add/edit/delete runs in a single transaction: either everything is
     written or nothing is.
 """
@@ -45,7 +46,7 @@ import geo
 
 # schema version written in the Version table once the db has been upgraded
 SCHEMA_MAJOR = 1
-SCHEMA_MINOR = 3
+SCHEMA_MINOR = 4
 
 # columns of the Coquillages table that can be written from the GUI
 EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
@@ -56,6 +57,12 @@ EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
 #   (kept untouched in the table). They are NOT in CREATE_COQUILLAGES on purpose, so that
 #   adding them always runs the conversion from map_x / map_y.
 ADDED_COLUMNS = {"Stockage": "TEXT", "lon": "REAL", "lat": "REAL"}
+
+# columns added to the Images table: Image2 (schema 1.4) is the optional second photo
+ADDED_IMAGE_COLUMNS = {"Image2": "BLOB"}
+
+# update_coquillage(): leave the second photo as it is
+KEEP = object()
 
 # columns that had another name in older databases: old name -> current name
 # (the 1.0 databases in use store the storage place in "Storage")
@@ -163,6 +170,13 @@ class Db():
         row = self.db.execute("SELECT Image FROM Images WHERE Id = ?", (int(entry_id),)).fetchone()
         return row[0] if row is not None else None
 
+    def get_images(self, entry_id):
+        """
+        (main photo, second photo) of the shell with the given Id, None for a missing one
+        """
+        row = self.db.execute("SELECT Image, Image2 FROM Images WHERE Id = ?", (int(entry_id),)).fetchone()
+        return (row[0], row[1]) if row is not None else (None, None)
+
     #--------------------------------------------------
     #               variant handling
     #--------------------------------------------------
@@ -216,9 +230,9 @@ class Db():
             raise DbError("Famille and Espece cannot be empty")
         return values
 
-    def add_entry(self, data, image):
+    def add_entry(self, data, image, image2=None):
         """
-        Add a new coquillage (and its image) to the db.
+        Add a new coquillage (and its photos: image, optional image2) to the db.
         Returns the Id of the new entry.
         """
         values = self._clean(data)
@@ -231,7 +245,7 @@ class Db():
                     f"INSERT INTO Coquillages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
                     [values[c] for c in columns])
                 new_id = cursor.lastrowid
-                cursor.execute("INSERT INTO Images (Id, Image) VALUES (?, ?)", (new_id, image))
+                cursor.execute("INSERT INTO Images (Id, Image, Image2) VALUES (?, ?, ?)", (new_id, image, image2))
                 self._update_timestamp(cursor)
         except sq.Error as error:
             logger.exception("Error while adding entry")
@@ -241,12 +255,13 @@ class Db():
                     values["Famille"], values["Espece"], values["Variante"], new_id)
         return new_id
 
-    def update_coquillage(self, data, image=None):
+    def update_coquillage(self, data, image=None, image2=KEEP):
         """
         Update a coquillage in the DB.
         If the family/species changes, the entry gets the next variant of its new group
         and the variants of its old group are renumbered.
-        If image is not None, the image is replaced too.
+        If image is not None, the main photo is replaced too.
+        image2 replaces the second photo (None removes it); KEEP leaves it as it is.
         """
         entry_id = int(data["Id"])
         values = self._clean(data)
@@ -269,8 +284,13 @@ class Db():
 
                 if group_changed:
                     self._renumber_variants(cursor, old_famille, old_espece)
+                # upserts, not INSERT OR REPLACE: that would delete the other photo of the row
                 if image is not None:
-                    cursor.execute("INSERT OR REPLACE INTO Images (Id, Image) VALUES (?, ?)", (entry_id, image))
+                    cursor.execute("""INSERT INTO Images (Id, Image) VALUES (?, ?)
+                                      ON CONFLICT(Id) DO UPDATE SET Image = excluded.Image""", (entry_id, image))
+                if image2 is not KEEP:
+                    cursor.execute("""INSERT INTO Images (Id, Image2) VALUES (?, ?)
+                                      ON CONFLICT(Id) DO UPDATE SET Image2 = excluded.Image2""", (entry_id, image2))
                 self._update_timestamp(cursor)
         except sq.Error as error:
             logger.exception("Error while updating entry")
@@ -278,9 +298,10 @@ class Db():
 
     def delete_entry(self, entry_id):
         """
-        Delete a coquillage (and its image) from the db.
+        Delete a coquillage (and its photos) from the db.
         Ids of the other entries are NOT changed.
-        Returns a snapshot {"row": {...}, "image": bytes|None} that restore_entry() can put back.
+        Returns a snapshot {"row": {...}, "image": bytes|None, "image2": bytes|None}
+        that restore_entry() can put back.
         """
         entry_id = int(entry_id)
         try:
@@ -291,7 +312,7 @@ class Db():
                 if values is None:
                     raise DbError(f"No entry with Id {entry_id}")
                 row = dict(zip([col[0] for col in cursor.description], values))
-                image = cursor.execute("SELECT Image FROM Images WHERE Id = ?", (entry_id,)).fetchone()
+                images = cursor.execute("SELECT Image, Image2 FROM Images WHERE Id = ?", (entry_id,)).fetchone()
                 # image is removed by ON DELETE CASCADE, explicit delete kept as a safety net
                 cursor.execute("DELETE FROM Images WHERE Id = ?", (entry_id,))
                 cursor.execute("DELETE FROM Coquillages WHERE Id = ?", (entry_id,))
@@ -301,7 +322,8 @@ class Db():
             logger.exception("Error while deleting entry")
             raise DbError(f"Could not delete entry: {error}") from error
         logger.info("Deleted entry with Id %s", entry_id)
-        return {"row": row, "image": image[0] if image is not None else None}
+        images = images if images is not None else (None, None)
+        return {"row": row, "image": images[0], "image2": images[1]}
 
     def restore_entry(self, snapshot):
         """
@@ -325,8 +347,9 @@ class Db():
                     f"INSERT INTO Coquillages ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
                     [row[c] for c in columns])
                 new_id = row.get("Id", cursor.lastrowid)
-                if snapshot.get("image") is not None:
-                    cursor.execute("INSERT INTO Images (Id, Image) VALUES (?, ?)", (new_id, snapshot["image"]))
+                if snapshot.get("image") is not None or snapshot.get("image2") is not None:
+                    cursor.execute("INSERT INTO Images (Id, Image, Image2) VALUES (?, ?, ?)",
+                                   (new_id, snapshot.get("image"), snapshot.get("image2")))
                 self._renumber_variants(cursor, row["Famille"], row["Espece"])
                 self._update_timestamp(cursor)
         except sq.Error as error:
@@ -387,14 +410,16 @@ class Db():
 
     def add_missing_columns(self):
         """
-        Add the columns introduced after schema 1.1 (e.g. Stockage).
+        Add the columns introduced after schema 1.1 (e.g. Stockage, Images.Image2).
         ALTER TABLE ADD COLUMN keeps all existing data; new column is NULL for existing rows.
         """
         existing = {col[1] for col in self.db.execute('PRAGMA table_info("Coquillages")').fetchall()}
         renamed = {old: new for old, new in RENAMED_COLUMNS.items() if old in existing and new not in existing}
         existing |= set(renamed.values())
         missing = {name: sql_type for name, sql_type in ADDED_COLUMNS.items() if name not in existing}
-        if not missing and not renamed:
+        existing_images = {col[1] for col in self.db.execute('PRAGMA table_info("Images")').fetchall()}
+        missing_images = {name: sql_type for name, sql_type in ADDED_IMAGE_COLUMNS.items() if name not in existing_images}
+        if not missing and not renamed and not missing_images:
             return
         try:
             with self.db:
@@ -405,12 +430,16 @@ class Db():
                 for name, sql_type in missing.items():
                     logger.info("Adding column %s to Coquillages", name)
                     self.db.execute(f'ALTER TABLE "Coquillages" ADD COLUMN "{name}" {sql_type}')
+                for name, sql_type in missing_images.items():
+                    logger.info("Adding column %s to Images", name)
+                    self.db.execute(f'ALTER TABLE "Images" ADD COLUMN "{name}" {sql_type}')
                 if "lon" in missing:
                     self._convert_legacy_positions()
                 self.db.execute("UPDATE Version SET Major = ?, Minor = ?", (SCHEMA_MAJOR, SCHEMA_MINOR))
         except sq.Error as error:
-            logger.exception("Could not add columns %s / rename %s", list(missing), renamed)
-            raise DbError(f"Could not add columns {list(missing)} / rename {renamed}: {error}") from error
+            added = list(missing) + list(missing_images)
+            logger.exception("Could not add columns %s / rename %s", added, renamed)
+            raise DbError(f"Could not add columns {added} / rename {renamed}: {error}") from error
 
     def _convert_legacy_positions(self):
         """

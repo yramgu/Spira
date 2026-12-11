@@ -134,6 +134,12 @@ Pour revoir toute la collection, cliquez sur **Effacer** dans le bandeau orange.
     Pendant la modification, cliquez sur la **photo** pour en choisir une autre,
     ou sur la **carte** pour déplacer l'épingle.
 
+!!! tip "Une deuxième photo"
+    Une fiche peut avoir **deux photos**, par exemple le dessus et le dessous du coquillage.
+    Pendant la modification, cliquez sur le bouton **2e photo**, au-dessus de la photo,
+    et choisissez-la : les deux photos s'affichent côte à côte.
+    Cliquez sur l'une ou l'autre pour la remplacer, ou sur **Retirer la 2e** pour enlever la deuxième.
+
 ### Vérifier le nom de l'espèce
 
 Spira peut comparer le nom avec **WoRMS**, le registre mondial des espèces marines.
