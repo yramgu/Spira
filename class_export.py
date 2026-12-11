@@ -15,6 +15,7 @@ Bold, frozen header row, column widths, filter buttons, numbers stored as number
 #!usr/bin/env python
 
 import os
+import re
 
 import logging
 logger = logging.getLogger(__name__)
@@ -50,19 +51,43 @@ COLLECTION_COLUMNS = [
 HEADER_FILL = "F8EDE6"      # theme.ACCENT_TINT
 
 
+# prices are always in euro: the currency may be written in the field and is ignored
+_CURRENCY = re.compile(r"€|\beuros?\b|\beur\b", re.IGNORECASE)
+
+# a price followed by a note: "20 € ?", "40 € ou plus", "96 €`", "10 e" ("e" typed for "€")
+_PRICE_WITH_NOTE = re.compile(r"^\s*(\d[\d\s]*(?:[.,]\d+)?)\s*(?:€|euros?\b|eur\b|e\b)(.*)$",
+                              re.IGNORECASE | re.DOTALL)
+# ...unless the note makes the number something else than the price: "25 € x 2", "10 € lot de 2"
+_QUANTITY_NOTE = re.compile(r"^\s*(?:x\s*\d|lot\b)", re.IGNORECASE)
+
+
+def _to_number(text):
+    """
+    "1 200,5" -> 1200.5 (spaces, incl. non-breaking ones, are thousands separators), else None
+    """
+    try:
+        number = float(re.sub(r"\s", "", text).replace(",", "."))
+    except ValueError:
+        return None
+    return int(number) if number.is_integer() else number
+
+
 def as_number(value):
     """
-    "32.0" / "32,5" / 3 -> float/int, anything else -> None
+    "32.0" / "32,5" / "5 €" / "1 200 €" / "€5" / "5 EUR" / 3 -> float/int
+    "20 € ?" / "40 € ou plus" / "24 €↑" / "10 e" -> the price, the note is ignored
+    "10/20 €" / "70 à 100 €" / "25 € x 2" / "?" / anything else -> None
     """
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
         return None if value != value else value     # NaN -> None
-    try:
-        number = float(str(value).strip().replace(",", "."))
-    except ValueError:
-        return None
-    return int(number) if number.is_integer() else number
+    number = _to_number(_CURRENCY.sub("", str(value)))
+    if number is None:
+        match = _PRICE_WITH_NOTE.match(str(value))
+        if match and not _QUANTITY_NOTE.match(match.group(2)):
+            number = _to_number(match.group(1))
+    return number
 
 
 def _as_text(value):

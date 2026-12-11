@@ -123,6 +123,14 @@ def format_number(value, decimals=0):
     text = f"{value:,.{decimals}f}" if decimals else f"{round(value):,}"
     return text.replace(",", " ").replace(".", ",")
 
+
+def format_euro(value):
+    """
+    1234.5 -> "1 234,50 €" (all prices are in euro; cents only when needed)
+    """
+    decimals = 0 if float(value).is_integer() else 2
+    return f"{format_number(value, decimals)} €"
+
 #--------------------------------------------------------------------------------------------
 #                                   Widgets
 #--------------------------------------------------------------------------------------------
@@ -309,10 +317,10 @@ class StatsDialog(QDialog):
         row.addWidget(_tile(format_number(s["n_families"]), "familles"))
         row.addWidget(_tile(format_number(s["n_species"]), "espèces"))
         missing_est = s["total"] - s["n_est"]
-        row.addWidget(_tile(format_number(s["value_est"]), "valeur estimée",
+        row.addWidget(_tile(format_euro(s["value_est"]), "valeur estimée",
                             f"{missing_est} fiche{'s' if missing_est > 1 else ''} sans prix" if missing_est else ""))
         missing_paid = s["total"] - s["n_paid"]
-        row.addWidget(_tile(format_number(s["value_paid"]), "total acheté",
+        row.addWidget(_tile(format_euro(s["value_paid"]), "total acheté",
                             f"{missing_paid} fiche{'s' if missing_paid > 1 else ''} sans prix" if missing_paid else ""))
         return row
 
@@ -347,7 +355,7 @@ class StatsDialog(QDialog):
             line.setColumnStretch(1, 1)
             tip = f"{family['name']} : {shells} coquillage(s), {species} espèce(s)"
             if family["value"]:
-                tip += f", valeur estimée {format_number(family['value'])}"
+                tip += f", valeur estimée {format_euro(family['value'])}"
             row.setToolTip(tip + "\nCliquez pour afficher cette famille dans la collection")
             row.clicked.connect(lambda name=family["name"]: self._pick_family(name))
             rows.addWidget(row)
@@ -392,8 +400,7 @@ class StatsDialog(QDialog):
             name = _label(f"{item['famille']} · <i>{item['espece']}</i> · var. {item['variante']}")
             name.setTextFormat(Qt.RichText)
             line.addWidget(name, 1)
-            line.addWidget(_label(format_number(item["value"], 0 if float(item["value"]).is_integer() else 2),
-                                  "strong", align=Qt.AlignRight | Qt.AlignVCenter))
+            line.addWidget(_label(format_euro(item["value"]), "strong", align=Qt.AlignRight | Qt.AlignVCenter))
             row.setToolTip("Cliquez pour afficher ce coquillage")
             row.clicked.connect(lambda entry_id=item["id"]: self._pick_entry(entry_id))
             box.addWidget(row)
