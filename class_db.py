@@ -57,6 +57,13 @@ EDITABLE_COLUMNS = ["Famille", "Espece", "Auteur", "Localite", "Taille",
 #   adding them always runs the conversion from map_x / map_y.
 ADDED_COLUMNS = {"Stockage": "TEXT", "lon": "REAL", "lat": "REAL"}
 
+# columns that had another name in older databases: old name -> current name
+# (the 1.0 databases in use store the storage place in "Storage")
+RENAMED_COLUMNS = {"Storage": "Stockage"}
+
+# how upgrade_db copies some columns from the old table ({} is the old column name)
+UPGRADE_EXPRESSIONS = {"Famille": 'TRIM("{}")', "Espece": 'TRIM("{}")', "Variante": 'CAST("{}" AS INTEGER)'}
+
 CREATE_COQUILLAGES = """
 CREATE TABLE "Coquillages" (
     "Id"          INTEGER PRIMARY KEY,
@@ -384,12 +391,17 @@ class Db():
         ALTER TABLE ADD COLUMN keeps all existing data; new column is NULL for existing rows.
         """
         existing = {col[1] for col in self.db.execute('PRAGMA table_info("Coquillages")').fetchall()}
+        renamed = {old: new for old, new in RENAMED_COLUMNS.items() if old in existing and new not in existing}
+        existing |= set(renamed.values())
         missing = {name: sql_type for name, sql_type in ADDED_COLUMNS.items() if name not in existing}
-        if not missing:
+        if not missing and not renamed:
             return
         try:
             with self.db:
                 self.db.execute("BEGIN")    # DDL does not open a transaction implicitly
+                for old, new in renamed.items():
+                    logger.info("Renaming column %s to %s in Coquillages", old, new)
+                    self.db.execute(f'ALTER TABLE "Coquillages" RENAME COLUMN "{old}" TO "{new}"')
                 for name, sql_type in missing.items():
                     logger.info("Adding column %s to Coquillages", name)
                     self.db.execute(f'ALTER TABLE "Coquillages" ADD COLUMN "{name}" {sql_type}')
@@ -397,8 +409,8 @@ class Db():
                     self._convert_legacy_positions()
                 self.db.execute("UPDATE Version SET Major = ?, Minor = ?", (SCHEMA_MAJOR, SCHEMA_MINOR))
         except sq.Error as error:
-            logger.exception("Could not add columns %s", list(missing))
-            raise DbError(f"Could not add columns {list(missing)}: {error}") from error
+            logger.exception("Could not add columns %s / rename %s", list(missing), renamed)
+            raise DbError(f"Could not add columns {list(missing)} / rename {renamed}: {error}") from error
 
     def _convert_legacy_positions(self):
         """
@@ -445,6 +457,8 @@ class Db():
             message = "Cannot upgrade database: " + "; ".join(problems)
             logger.error(message)
             raise DbError(message)
+        old_columns = cursor.execute('PRAGMA table_info("Coquillages")').fetchall()
+        old_names = {col[1] for col in old_columns}
 
         try:
             cursor.execute("BEGIN")
@@ -452,12 +466,22 @@ class Db():
             cursor.execute('ALTER TABLE "Images" RENAME TO "Images_old"')
             cursor.execute(CREATE_COQUILLAGES)
             cursor.execute(CREATE_IMAGES)
-            cursor.execute("""INSERT INTO Coquillages
-                              (Id, Famille, Espece, Variante, Auteur, Localite, Taille,
-                               Prix_est, Prix_rel, map_x, map_y, Commentaire)
-                              SELECT Id, TRIM(Famille), TRIM(Espece), CAST(Variante AS INTEGER), Auteur,
-                                     Localite, Taille, Prix_est, Prix_rel, map_x, map_y, Commentaire
-                              FROM Coquillages_old""")
+            # copy every old column, so no data is dropped: renamed ones go to their
+            # current name, columns the new table does not know are added to it as they are
+            new_names = {col[1] for col in cursor.execute('PRAGMA table_info("Coquillages")').fetchall()}
+            targets, sources = [], []
+            for _, name, sql_type, *_ in old_columns:
+                target = RENAMED_COLUMNS.get(name, name)
+                if target != name and target in old_names:
+                    target = name   # old and current name both present: keep both columns
+                if target not in new_names:
+                    logger.info("Keeping extra column %s", target)
+                    cursor.execute(f'ALTER TABLE "Coquillages" ADD COLUMN "{target}" {sql_type}')
+                    new_names.add(target)
+                targets.append(f'"{target}"')
+                sources.append(UPGRADE_EXPRESSIONS.get(target, '"{}"').format(name))
+            cursor.execute(f"""INSERT INTO Coquillages ({', '.join(targets)})
+                               SELECT {', '.join(sources)} FROM Coquillages_old""")
             cursor.execute("INSERT INTO Images (Id, Image) SELECT Id, Image FROM Images_old")
             cursor.execute('DROP TABLE "Coquillages_old"')
             cursor.execute('DROP TABLE "Images_old"')
