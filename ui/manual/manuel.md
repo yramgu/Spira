@@ -58,6 +58,13 @@ Le sujet que vous êtes en train de lire y est surligné en orange.
 
 3. Pour revenir à Spira : cliquez n'importe où, ou sur **Fermer**.
 
+!!! tip "Deux photos ?"
+    Si la fiche a deux photos, cliquez sur celle que vous voulez voir.
+    En grand, les **flèches** de chaque côté de l'écran (ou les touches **←** et **→** du clavier)
+    passent d'une photo à l'autre.
+
+    ![Les flèches pour passer d'une photo à l'autre](img/06b_deux_photos_fleches.jpg)
+
 ### Utiliser la carte
 
 L'épingle orange montre l'endroit où le coquillage a été trouvé.
@@ -136,9 +143,15 @@ Pour revoir toute la collection, cliquez sur **Effacer** dans le bandeau orange.
 
 !!! tip "Une deuxième photo"
     Une fiche peut avoir **deux photos**, par exemple le dessus et le dessous du coquillage.
-    Pendant la modification, cliquez sur le bouton **2e photo**, au-dessus de la photo,
-    et choisissez-la : les deux photos s'affichent côte à côte.
-    Cliquez sur l'une ou l'autre pour la remplacer, ou sur **Retirer la 2e** pour enlever la deuxième.
+    Pendant la modification, cliquez sur le bouton **2e photo** **(1)**, au-dessus de la photo,
+    et choisissez-la.
+
+    ![Le bouton 2e photo](img/13c_ajouter_photo2.jpg)
+
+    Les deux photos s'affichent côte à côte **(1)** **(2)**.
+    Cliquez sur l'une ou l'autre pour la remplacer, ou sur **Retirer la 2e** **(3)** pour enlever la deuxième.
+
+    ![Deux photos côte à côte](img/13d_deux_photos.jpg)
 
 ### Vérifier le nom de l'espèce
 

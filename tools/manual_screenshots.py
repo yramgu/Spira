@@ -46,6 +46,22 @@ def photo(name):
         return f.read()
 
 
+def photo_crop(name, box):
+    """
+    Part of a demo photo (left, top, right, bottom in pixels) as JPEG bytes: the second photo
+    of a shell is cut out of its main one, e.g. a close-up of the underside
+    """
+    import io
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.open(os.path.join(ROOT, "divers", name)).crop(box).convert("RGB").save(buffer, "JPEG", quality=92)
+    return buffer.getvalue()
+
+
+# second photo of tigris for the two-photo screenshots: the underside, top right of its photo
+TIGRIS_PHOTO2 = ("Cypraea_tigris_01.JPG", (670, 30, 990, 480))
+
+
 def make_demo_app():
     """
     Temporary application folder with a demo collection
@@ -301,6 +317,11 @@ def main():
     save(grab_window(app, w, [(rect_of(w.frame, w), 1)]), "05_photo", crop=rect_of(w.frame, w).adjusted(-14, -14, 14, 14))
     viewer = PhotoViewer(w.image.raw_image, "Cypraeidae · tigris · variante 1", w)
     save(grab_dialog(app, viewer, (1100, 720)), "06_photo_grande")
+    # two photos: arrows on the sides of the viewer
+    viewer = PhotoViewer([w.image.raw_image, photo_crop(*TIGRIS_PHOTO2)], "Cypraeidae · tigris · variante 1", w, index=1)
+    pixmap = grab_dialog(app, viewer, (1100, 720))
+    save(annotate(pixmap, [(rect_of(viewer.btn_prev, viewer), None), (rect_of(viewer.btn_next, viewer), None)]),
+         "06b_deux_photos_fleches")
 
     # ---- map
     save(grab_window(app, w, [(rect_of(w.frame_2, w), None)]), "07_carte", crop=rect_of(w.frame_2, w).adjusted(-14, -14, 14, 14))
@@ -377,6 +398,14 @@ def main():
     save(base, "13b_verifier_nom")
     w.desc_espece.setText("tigris")
     w.desc_auteur.setText("Linnaeus, 1758")
+
+    # ---- second photo (still editing tigris; the edit is cancelled below)
+    frame = rect_of(w.frame, w)
+    save(grab_window(app, w, [(rect_of(w.btn_photo2, w), 1)]), "13c_ajouter_photo2", crop=frame.adjusted(-14, -14, 14, 14))
+    w.image2.load_image(photo_crop(*TIGRIS_PHOTO2)); w.image2_changed = True; w.update_photo_placeholder()
+    settle(app)
+    save(grab_window(app, w, [(rect_of(w.plt_image, w), 1), (rect_of(w.plt_image2, w), 2), (rect_of(w.btn_photo2, w), 3)]),
+         "13d_deux_photos", crop=frame.adjusted(-14, -14, 14, 14))
 
     # ---- forgot to save
     captures["Modifications non enregistrées"] = "14_question_enregistrer"

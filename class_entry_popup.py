@@ -192,9 +192,9 @@ class EntryPopup(QDialog):
         self.btn_show, self.btn_close = show, close
 
     def open_photo(self, slot=1):
-        raw = self.raw_image if slot == 1 else self.raw_image2
-        caption = self.caption + (f" · photo {slot}/2" if self.raw_image2 is not None else "")
-        self.viewer = PhotoViewer(raw, caption, self)
+        photos = [self.raw_image, self.raw_image2]
+        index = sum(1 for photo in photos[:slot - 1] if photo is not None)
+        self.viewer = PhotoViewer(photos, self.caption, self, index=index)
         self.viewer.exec_()
 
     def _show_in_collection(self):

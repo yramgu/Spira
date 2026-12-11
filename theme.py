@@ -91,6 +91,8 @@ ICONS = {
     "upload":   '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
     "check":    '<path d="m5 12 5 5 9-10"/>',
     "close":    '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+    "prev":     '<path d="m15 5-7 7 7 7"/>',
+    "next":     '<path d="m9 5 7 7-7 7"/>',
     "print":    '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
     "undo":     '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     "chart":    '<path d="M4 20h16"/><path d="M7 16V10"/><path d="M12 16V5"/><path d="M17 16v-4"/>',

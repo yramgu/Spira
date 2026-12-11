@@ -965,9 +965,10 @@ class Window(QMainWindow, Ui_MainWindow):
             # enlarge the photo
             if plot.raw_image is not None:
                 caption = f"{self.desc_famille.text()} · {self.desc_espece.text()} · variante {self.desc_variante.text()}"
-                if self.image2.raw_image is not None:
-                    caption += f" · photo {slot}/2"
-                self.photo_viewer = PhotoViewer(plot.raw_image, caption, self)
+                # both photos in the viewer (arrows go from one to the other), starting with the clicked one
+                photos = [self.image.raw_image, self.image2.raw_image]
+                index = sum(1 for photo in photos[:slot - 1] if photo is not None)
+                self.photo_viewer = PhotoViewer(photos, caption, self, index=index)
                 self.photo_viewer.exec_()
             return
         if self.mode in ("EDIT", "CREATE"):
