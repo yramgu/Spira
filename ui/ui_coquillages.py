@@ -217,7 +217,7 @@ class Ui_MainWindow(object):
         self.label_11.setObjectName("label_11")
         self.formLayout.setWidget(16, QtWidgets.QFormLayout.LabelRole, self.label_11)
         self.desc_comment = QtWidgets.QTextEdit(self.groupBox_2)
-        self.desc_comment.setMaximumSize(QtCore.QSize(400, 200))
+        self.desc_comment.setMaximumSize(QtCore.QSize(400, 16777215))
         self.desc_comment.setObjectName("desc_comment")
         self.formLayout.setWidget(16, QtWidgets.QFormLayout.FieldRole, self.desc_comment)
         self.gridLayout.addWidget(self.groupBox_2, 0, 1, 3, 1)
