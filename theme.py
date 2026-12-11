@@ -587,7 +587,8 @@ def apply_window_skin(w):
         widget.setMinimumSize(0, 0)
     for widget in (w.desc_localite, w.desc_comment):
         _unlimit(widget)
-        widget.setFixedHeight(84)
+    w.desc_localite.setFixedHeight(84)
+    w.desc_comment.setMinimumHeight(84)     # grows to fill the card's spare height (row stretch below)
     w.desc_variante.setProperty("locked", True)
     w.desc_variante.setToolTip("Numéro de variante calculé automatiquement")
     # "Vérifier le nom" (WoRMS) on the Espèce label line, shown while editing; both label
@@ -619,8 +620,8 @@ def apply_window_skin(w):
     fields.addLayout(_field(w.label_8,  w.desc_taille),     4, 1)
     fields.addLayout(_field(w.label_9,  w.desc_est_price),  5, 0)
     fields.addLayout(_field(w.label_10, w.desc_real_price), 5, 1)
-    desc.addLayout(fields)
-    desc.addStretch(1)
+    fields.setRowStretch(3, 1)              # the Commentaire row takes the spare height
+    desc.addLayout(fields, 1)
 
     separator = QFrame()
     separator.setObjectName("separator")
