@@ -237,6 +237,7 @@ def _tile(value, label, note=""):
 DIALOG_STYLE = f"""
 QDialog#statsDialog, QWidget#statsBody {{ background: {theme.GROUND}; }}
 QScrollArea {{ border: none; background: transparent; }}
+QWidget#familyList {{ background: transparent; }}
 QFrame#statCard, QFrame#statTile {{ background: {theme.SURFACE}; border: 1px solid {theme.BORDER}; border-radius: 14px; }}
 QLabel#tileValue {{ font-size: 20pt; font-weight: 600; }}
 QLabel#tileNote {{ color: {theme.DISABLED_TEXT}; font-size: 8.5pt; }}
@@ -336,7 +337,21 @@ class StatsDialog(QDialog):
         metrics = QFontMetrics(self.font())
         name_width = min(260, max(metrics.horizontalAdvance(f["name"]) for f in families) + 16)
         figure_width = max(metrics.horizontalAdvance(text) for text in figures) + 12
-        rows = QVBoxLayout()
+        # the rows scroll inside the card: with many families the card would otherwise
+        # grow past the screen and make the whole window scroll
+        scroll = QScrollArea()
+        scroll.setObjectName("familyScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumHeight(180)
+        scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+        holder = QWidget()
+        holder.setObjectName("familyList")
+        scroll.setWidget(holder)
+        scroll.viewport().setAutoFillBackground(False)
+        rows = QVBoxLayout(holder)
+        rows.setContentsMargins(0, 0, 6, 0)    # room for the scrollbar
         rows.setSpacing(2)
         for family, figure_text in zip(families, figures):
             row = ClickableRow()
@@ -359,8 +374,8 @@ class StatsDialog(QDialog):
             row.setToolTip(tip + "\nCliquez pour afficher cette famille dans la collection")
             row.clicked.connect(lambda name=family["name"]: self._pick_family(name))
             rows.addWidget(row)
-        box.addLayout(rows)
-        box.addStretch(1)
+        rows.addStretch(1)
+        box.addWidget(scroll, 1)
         return card
 
     @staticmethod
