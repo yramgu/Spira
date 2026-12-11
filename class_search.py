@@ -91,6 +91,17 @@ def normalize(text):
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold().strip()
 
 
+def contains_mask(series, text):
+    """
+    Boolean Series: the cells that contain `text` anywhere, ignoring case and accents
+    ("plo" finds "plip plop"); an empty text matches every row
+    """
+    needle = normalize(text)
+    if not needle:
+        return pd.Series(True, index=series.index)
+    return series.map(lambda value: needle in normalize(value)).astype(bool)
+
+
 def parse_number_filter(text):
     """
     "  >100 " -> predicate(value) ; "" -> None ; unreadable -> raises ValueError

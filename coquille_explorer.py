@@ -635,9 +635,8 @@ class Window(QMainWindow, Ui_MainWindow):
         filter db results based on search
         """
         data = self.db.data
-        mask = (data["Famille"].str.upper().str.startswith(self.search_famille.text().upper())
-                &
-                data["Espece"].str.upper().str.startswith(self.search_espece.text().upper()))
+        mask = (class_search.contains_mask(data["Famille"], self.search_famille.text())
+                & class_search.contains_mask(data["Espece"], self.search_espece.text()))
         if self.advanced_criteria:
             mask &= class_search.filter_mask(data, self.advanced_criteria, self.db.ids_with_image())
         self.db.subset_data = data[mask].reset_index(drop=True)

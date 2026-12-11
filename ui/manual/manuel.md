@@ -29,7 +29,8 @@ Le sujet que vous êtes en train de lire y est surligné en orange.
 ## Trouver un coquillage
 
 1. Cliquez dans la case **Famille** (ou dans la case **Espèce**).
-2. Tapez le début du nom. Par exemple : **cyp**.
+2. Tapez une partie du nom, au début ou au milieu. Par exemple : **cyp**.
+   Majuscules et accents ne comptent pas.
 3. La liste ne montre plus que les coquillages qui correspondent.
 
 ![Recherche par famille : seuls les Cypraeidae restent dans la liste](img/03_recherche.jpg)
