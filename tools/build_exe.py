@@ -1,6 +1,6 @@
 """
 # Name:        build_exe
-# Purpose:     build the Windows application (release/coquille_explorer) with PyInstaller
+# Purpose:     build the Windows application (release/spira) with PyInstaller
 #
 # Usage (from the project folder, conda env venv-shellfish):
 #     python tools/build_exe.py
@@ -20,7 +20,7 @@ import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "Spira"                                      # Spira.exe
-RELEASE = os.path.join(ROOT, "release", "coquille_explorer")
+RELEASE = os.path.join(ROOT, "release", "spira")
 OLD_EXES = ["coquille_explorer.exe"]                # earlier names, removed from the release
 BUILD = os.path.join(ROOT, "build")                 # PyInstaller work files (git-ignored)
 STAGE = os.path.join(BUILD, "dist")
