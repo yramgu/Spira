@@ -52,11 +52,12 @@ class ImagePlot():
     """
         Display shellfish image
     """
-    def __init__(self, plot_widget):
+    def __init__(self, plot_widget, background='w'):
 
         self.plot       = plot_widget
         self.image      = None
         self.raw_image  = None
+        self.background = background
 
         self.create_plot()
 
@@ -67,7 +68,11 @@ class ImagePlot():
         #
         # set main plot
         #
-        self.plot.setBackground('w')
+        self.plot.setBackground(self.background)
+        self.plot.getPlotItem().hideButtons()
+        # no zoom/pan in the small panel: clicking opens the full screen viewer instead
+        self.plot.setMouseEnabled(x=False, y=False)
+        self.plot.setMenuEnabled(False)
         self.plot.getViewBox().setMouseMode(pg.ViewBox.RectMode)
         self.plot.setAspectLocked()
         self.plot.getPlotItem().hideAxis('bottom')
@@ -78,22 +83,28 @@ class ImagePlot():
         clear the assembly
         """
         if self.image is not None:
-            self.image.clear()
-            self.raw_image = None
+            self.plot.removeItem(self.image)
+            self.image = None
+        self.raw_image = None
 
     def load_image(self, raw_image):
         """
-        Load the map
+        Load the shellfish image. Returns True if the image could be displayed.
         """
         self.clear_image()
-        self.raw_image = raw_image
+        if raw_image is None:
+            logger.warning("No image to display")
+            return False
         logger.info("Opening image")
         try:
-            img_pil     = Image.open(io.BytesIO(self.raw_image))
+            img_pil     = Image.open(io.BytesIO(raw_image))
             self.image  = pg.ImageItem(np.rot90(np.asarray(img_pil), 3))
             self.plot.addItem(self.image)
-        except UnidentifiedImageError:
+        except (UnidentifiedImageError, OSError, TypeError, ValueError):
             logger.exception("Cannot open image:")
+            return False
+        self.raw_image = raw_image
+        return True
 
 
 

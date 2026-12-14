@@ -36,14 +36,12 @@ class Config():
         read a given user JSON file
         """
         # open json file
-        if file is not None:
-            with open(file, encoding="utf-8") as f:
-                f = json.load(f)
-                json_formatted_str = json.dumps(f, indent=4)
-                logger.info('config file: ' + file + ':\n' + json_formatted_str)
-        else:
-            pass
-        return f
+        if file is None:
+            return {}
+        with open(file, encoding="utf-8") as f:
+            config = json.load(f)
+        logger.info('config file: %s:\n%s', file, json.dumps(config, indent=4))
+        return config
 
     def save_config(self, file=None, data=None):
         """
