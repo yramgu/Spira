@@ -1,6 +1,6 @@
 # Spira
 
-Spira is a desktop application for cataloguing a shell (seashell) collection. It was formerly called *coquille-explorer*.
+Spira is a desktop application for cataloguing a shell (seashell) collection.
 
 Each shell gets a record with its family, species, variant, author, locality, size, storage place, prices, comments, a photo and a position on a world map. You can then:
 
