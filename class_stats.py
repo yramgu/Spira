@@ -26,14 +26,16 @@ logger = logging.getLogger(__name__)
 from PyQt5.QtCore import Qt, QEvent, QRectF, pyqtSignal
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPainterPath
 from PyQt5.QtWidgets import (
-    QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QSizePolicy, QVBoxLayout, QWidget
 )
 import pyqtgraph as pg
 
 import geo
 import theme
-from class_export import as_number
+import i18n
+from i18n import tr, trn
+from class_export import as_number, currency
 
 #--------------------------------------------------------------------------------------------
 #                                   Counting
@@ -71,33 +73,42 @@ def compute_stats(rows, ids_with_image=()):
     for row in rows:
         famille, espece = _text(row.get("Famille")), _text(row.get("Espece"))
         key = famille.upper()
-        family = families.setdefault(key, {"names": [], "species": set(), "shells": 0, "value": 0.0})
+        family = families.setdefault(key, {"names": [], "species": set(), "shells": 0,
+                                           "value_est": None, "value_paid": None})
         family["names"].append(famille)
         family["species"].add(espece.upper())
         family["shells"] += 1
-        family["value"] += as_number(row.get("Prix_est")) or 0
+        # None while no shell of the family has a price: shown as "-" rather than 0
+        for column, total in (("Prix_est", "value_est"), ("Prix_rel", "value_paid")):
+            price = as_number(row.get(column))
+            if price is not None:
+                family[total] = (family[total] or 0) + price
 
     family_list = sorted(
-        ({"name": _display_name(f["names"]), "shells": f["shells"], "species": len(f["species"]), "value": f["value"]}
+        ({"name": _display_name(f["names"]), "shells": f["shells"], "species": len(f["species"]),
+          "value_est": f["value_est"], "value_paid": f["value_paid"]}
          for f in families.values()),
         key=lambda f: (-f["shells"], f["name"].upper()))
 
     est = [as_number(r.get("Prix_est")) for r in rows]
     paid = [as_number(r.get("Prix_rel")) for r in rows]
-    valuable = sorted(
-        ({"id": int(r["Id"]), "famille": _text(r.get("Famille")), "espece": _text(r.get("Espece")),
-          "variante": _text(r.get("Variante")), "value": v}
-         for r, v in zip(rows, est) if v is not None),
-        key=lambda item: -item["value"])[:TOP_VALUABLE]
+
+    def most_valuable(prices):
+        return sorted(
+            ({"id": int(r["Id"]), "famille": _text(r.get("Famille")), "espece": _text(r.get("Espece")),
+              "variante": _text(r.get("Variante")), "value": v}
+             for r, v in zip(rows, prices) if v is not None),
+            key=lambda item: -item["value"])[:TOP_VALUABLE]
 
     positions = [(float(r["lon"]), float(r["lat"])) for r in rows if geo.is_valid(r.get("lon"), r.get("lat"))]
     total = len(rows)
-    # (label, filled count, key used to list the incomplete shells - see Window.show_missing)
+    # (label, filled count, key used to list the incomplete shells - see Window.show_missing);
+    # labels in French, translated when shown
     completeness = [
         ("Photo",        sum(1 for r in rows if int(r["Id"]) in ids_with_image), "photo"),
         ("Position",     len(positions), "position"),
         ("Stockage",     sum(1 for r in rows if _text(r.get("Stockage"))), "Stockage"),
-        ("Prix estimé",  sum(1 for v in est if v is not None), "Prix_est"),
+        ("Valeur estimée",  sum(1 for v in est if v is not None), "Prix_est"),
         ("Prix acheté",  sum(1 for v in paid if v is not None), "Prix_rel"),
         ("Auteur",       sum(1 for r in rows if _text(r.get("Auteur"))), "Auteur"),
     ]
@@ -110,7 +121,8 @@ def compute_stats(rows, ids_with_image=()):
         "value_paid":   sum(v for v in paid if v is not None),
         "n_est":        sum(1 for v in est if v is not None),
         "n_paid":       sum(1 for v in paid if v is not None),
-        "valuable":     valuable,
+        "valuable":      most_valuable(est),     # by estimated price
+        "valuable_paid": most_valuable(paid),    # by price paid
         "positions":    positions,
         "completeness": [(label, count, total, key) for label, count, key in completeness],
     }
@@ -118,18 +130,25 @@ def compute_stats(rows, ids_with_image=()):
 
 def format_number(value, decimals=0):
     """
-    1234.5 -> "1 234,5" (French separators, narrow no-break space)
+    1234.5 -> "1,234.5" in English, "1 234,5" in French (narrow no-break space)
     """
     text = f"{value:,.{decimals}f}" if decimals else f"{round(value):,}"
-    return text.replace(",", " ").replace(".", ",")
+    if i18n.language() == "fr":
+        text = text.replace(",", "\u202f").replace(".", ",")
+    return text
 
 
-def format_euro(value):
+def format_price(value):
     """
-    1234.5 -> "1 234,50 €" (all prices are in euro; cents only when needed)
+    1234.5 -> "€1,234.50" in English, "1 234,50 €" in French, in the currency of the prices
+    (see class_export.set_currency): "£1,234.50", "CHF 1,234.50" / "1 234,50 CHF"; cents only when needed
     """
     decimals = 0 if float(value).is_integer() else 2
-    return f"{format_number(value, decimals)} €"
+    number, symbol = format_number(value, decimals), currency()
+    if i18n.language() == "fr":
+        return f"{number}\u00a0{symbol}"
+    # a code made of letters is set apart from the number: "CHF 12", but "£12"
+    return f"{symbol}\u00a0{number}" if symbol[-1].isalnum() else f"{symbol}{number}"
 
 #--------------------------------------------------------------------------------------------
 #                                   Widgets
@@ -140,10 +159,10 @@ class Bar(QWidget):
     """
     Thin horizontal bar: track + filled part with a rounded end (square at the baseline)
     """
-    def __init__(self, fraction, color=theme.ACCENT, parent=None):
+    def __init__(self, fraction, color=None, parent=None):
         super().__init__(parent)
         self.fraction = max(0.0, min(1.0, fraction))
-        self.color = QColor(color)
+        self.color = QColor(color or theme.ACCENT)
         self.setFixedHeight(12)
         self.setMinimumWidth(60)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -234,7 +253,11 @@ def _tile(value, label, note=""):
     return tile
 
 
-DIALOG_STYLE = f"""
+def dialog_style():
+    """
+    Stylesheet of the dialog, in the colours of the current theme
+    """
+    return f"""
 QDialog#statsDialog, QWidget#statsBody {{ background: {theme.GROUND}; }}
 QScrollArea {{ border: none; background: transparent; }}
 QWidget#familyList {{ background: transparent; }}
@@ -248,6 +271,14 @@ QLabel#figure {{ color: {theme.INK_SOFT}; }}
 QLabel#completeAction {{ color: {theme.ACCENT}; font-weight: 600; }}
 QLabel#completeDone {{ color: {theme.MUTED}; }}
 QLabel#emptyNote {{ color: {theme.MUTED}; padding: 12px 0; }}
+QLabel#columnHead {{ color: {theme.MUTED}; font-size: 8.5pt; }}
+QLabel#priceNone {{ color: {theme.DISABLED_TEXT}; }}
+QPushButton#segment {{ padding: 3px 12px; border: 1px solid {theme.BORDER_STRONG}; border-radius: 0;
+                       background: {theme.SURFACE}; color: {theme.INK_SOFT}; }}
+QPushButton#segment[side="left"] {{ border-top-left-radius: 8px; border-bottom-left-radius: 8px; }}
+QPushButton#segment[side="right"] {{ border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-left: none; }}
+QPushButton#segment:hover {{ background: {theme.SURFACE_ALT}; }}
+QPushButton#segment:checked {{ background: {theme.ACCENT_TINT}; border-color: {theme.ACCENT}; color: {theme.ACCENT_HOVER}; }}
 """
 
 
@@ -263,8 +294,8 @@ class StatsDialog(QDialog):
         super().__init__(parent)
         self.stats = stats
         self.setObjectName("statsDialog")
-        self.setWindowTitle("Statistiques de la collection")
-        self.setStyleSheet(DIALOG_STYLE)
+        self.setWindowTitle(tr("Statistiques de la collection"))
+        self.setStyleSheet(dialog_style())
         self.resize(1200, 820)
         self.setWindowState(Qt.WindowMaximized)
 
@@ -284,10 +315,10 @@ class StatsDialog(QDialog):
         head = QHBoxLayout()
         titles = QVBoxLayout()
         titles.setSpacing(2)
-        titles.addWidget(_label("Statistiques de la collection", name="statsTitle"))
-        titles.addWidget(_label(f"Calculées sur les {stats['total']} fiches de la base", "muted"))
+        titles.addWidget(_label(tr("Statistiques de la collection"), name="statsTitle"))
+        titles.addWidget(_label(tr("Calculées sur les {count} fiches de la base", count=stats['total']), "muted"))
         head.addLayout(titles, 1)
-        close = QPushButton("Fermer")
+        close = QPushButton(tr("Fermer"))
         close.setIcon(theme.svg_icon("close", theme.INK))
         close.setCursor(Qt.PointingHandCursor)
         close.clicked.connect(self.accept)
@@ -303,8 +334,9 @@ class StatsDialog(QDialog):
         grid.addWidget(self._completeness_card(), 1, 0)
         grid.addWidget(self._map_card(map_file), 0, 1)
         grid.addWidget(self._valuable_card(), 1, 1)
-        grid.setColumnStretch(0, 5)
-        grid.setColumnStretch(1, 6)
+        # equal columns: the family rows carry counts and two prices, the map adapts to any width
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
         grid.setRowStretch(0, 1)
         page.addLayout(grid, 1)
 
@@ -314,29 +346,33 @@ class StatsDialog(QDialog):
         s = self.stats
         row = QHBoxLayout()
         row.setSpacing(14)
-        row.addWidget(_tile(format_number(s["total"]), "coquillages"))
-        row.addWidget(_tile(format_number(s["n_families"]), "familles"))
-        row.addWidget(_tile(format_number(s["n_species"]), "espèces"))
+        row.addWidget(_tile(format_number(s["total"]), tr("coquillages")))
+        row.addWidget(_tile(format_number(s["n_families"]), tr("familles")))
+        row.addWidget(_tile(format_number(s["n_species"]), tr("espèces")))
         missing_est = s["total"] - s["n_est"]
-        row.addWidget(_tile(format_euro(s["value_est"]), "valeur estimée",
-                            f"{missing_est} fiche{'s' if missing_est > 1 else ''} sans prix" if missing_est else ""))
+        row.addWidget(_tile(format_price(s["value_est"]), tr("valeur estimée"),
+                            trn(missing_est, "{n} fiche sans prix", "{n} fiches sans prix") if missing_est else ""))
         missing_paid = s["total"] - s["n_paid"]
-        row.addWidget(_tile(format_euro(s["value_paid"]), "total acheté",
-                            f"{missing_paid} fiche{'s' if missing_paid > 1 else ''} sans prix" if missing_paid else ""))
+        row.addWidget(_tile(format_price(s["value_paid"]), tr("total acheté"),
+                            trn(missing_paid, "{n} fiche sans prix", "{n} fiches sans prix") if missing_paid else ""))
         return row
 
     def _families_card(self):
         families = self.stats["families"]
-        card, box = _card("Familles", "cliquez pour afficher dans la collection")
+        card, box = _card(tr("Familles"), tr("cliquez pour afficher dans la collection"))
         if not families:
-            box.addWidget(_label("Aucune fiche dans la base.", name="emptyNote"))
+            box.addWidget(_label(tr("Aucune fiche dans la base."), name="emptyNote"))
             box.addStretch(1)
             return card
         largest = max(f["shells"] for f in families)
         figures = [self._family_figure(f) for f in families]
+        est_texts = [self._price_text(f["value_est"]) for f in families]
+        paid_texts = [self._price_text(f["value_paid"]) for f in families]
         metrics = QFontMetrics(self.font())
         name_width = min(260, max(metrics.horizontalAdvance(f["name"]) for f in families) + 16)
         figure_width = max(metrics.horizontalAdvance(text) for text in figures) + 12
+        est_width = max(metrics.horizontalAdvance(t) for t in est_texts + [tr("estimé")]) + 12
+        paid_width = max(metrics.horizontalAdvance(t) for t in paid_texts + [tr("acheté")]) + 12
         # the rows scroll inside the card: with many families the card would otherwise
         # grow past the screen and make the whole window scroll
         scroll = QScrollArea()
@@ -353,7 +389,17 @@ class StatsDialog(QDialog):
         rows = QVBoxLayout(holder)
         rows.setContentsMargins(0, 0, 6, 0)    # room for the scrollbar
         rows.setSpacing(2)
-        for family, figure_text in zip(families, figures):
+        # column titles above the two price columns (same margins and widths as the rows)
+        header = QGridLayout()
+        header.setContentsMargins(8, 0, 8, 0)
+        header.setHorizontalSpacing(12)
+        for column, (text, width) in enumerate(((tr("estimé"), est_width), (tr("acheté"), paid_width)), start=3):
+            head = _label(text, name="columnHead", align=Qt.AlignRight | Qt.AlignVCenter)
+            head.setFixedWidth(width)
+            header.addWidget(head, 0, column)
+        header.setColumnStretch(1, 1)
+        rows.addLayout(header)
+        for family, figure_text, est_text, paid_text in zip(families, figures, est_texts, paid_texts):
             row = ClickableRow()
             line = QGridLayout(row)
             line.setContentsMargins(8, 6, 8, 6)
@@ -367,11 +413,21 @@ class StatsDialog(QDialog):
             figure = _label(figure_text, name="figure", align=Qt.AlignRight | Qt.AlignVCenter)
             figure.setFixedWidth(figure_width)
             line.addWidget(figure, 0, 2)
+            for column, (text, width, value) in enumerate(((est_text, est_width, family["value_est"]),
+                                                           (paid_text, paid_width, family["value_paid"])), start=3):
+                price = _label(text, "strong" if value is not None else None,
+                               name=None if value is not None else "priceNone",
+                               align=Qt.AlignRight | Qt.AlignVCenter)
+                price.setFixedWidth(width)
+                line.addWidget(price, 0, column)
             line.setColumnStretch(1, 1)
-            tip = f"{family['name']} : {shells} coquillage(s), {species} espèce(s)"
-            if family["value"]:
-                tip += f", valeur estimée {format_euro(family['value'])}"
-            row.setToolTip(tip + "\nCliquez pour afficher cette famille dans la collection")
+            tip = tr("{name} : {shells} coquillage(s), {species} espèce(s)",
+                     name=family['name'], shells=shells, species=species)
+            if family["value_est"] is not None:
+                tip += tr(", valeur estimée {value}", value=format_price(family['value_est']))
+            if family["value_paid"] is not None:
+                tip += tr(", acheté {value}", value=format_price(family['value_paid']))
+            row.setToolTip(tip + tr("\nCliquez pour afficher cette famille dans la collection"))
             row.clicked.connect(lambda name=family["name"]: self._pick_family(name))
             rows.addWidget(row)
         rows.addStretch(1)
@@ -381,16 +437,21 @@ class StatsDialog(QDialog):
     @staticmethod
     def _family_figure(family):
         shells, species = family["shells"], family["species"]
-        return f"{shells} coquillage{'s' if shells > 1 else ''} · {species} espèce{'s' if species > 1 else ''}"
+        return f"{trn(shells, '{n} coquillage', '{n} coquillages')} · {trn(species, '{n} espèce', '{n} espèces')}"
+
+    @staticmethod
+    def _price_text(value):
+        return "–" if value is None else format_price(value)
 
     def _map_card(self, map_file):
         positions = self.stats["positions"]
-        card, box = _card("Carte de la collection",
-                          f"{len(positions)} fiche{'s' if len(positions) > 1 else ''} localisée{'s' if len(positions) > 1 else ''} sur {self.stats['total']}")
+        card, box = _card(tr("Carte de la collection"),
+                          trn(len(positions), "{n} fiche localisée sur {total}", "{n} fiches localisées sur {total}",
+                              total=self.stats['total']))
         from class_map import MapPlot      # local import: heavy, only needed here
         self.map_widget = pg.PlotWidget()
         self.map_widget.setMinimumHeight(280)
-        self.map_widget.setToolTip("Glissez pour zoomer · double-cliquez pour revoir toute la carte")
+        self.map_widget.setToolTip(tr("Glissez pour zoomer · double-cliquez pour revoir toute la carte"))
         self.map = MapPlot(self.map_widget, map_file, ocean=theme.MAP_OCEAN, land=theme.MAP_LAND,
                            border=theme.MAP_BORDER, marker_color=theme.ACCENT,
                            label_color=theme.MAP_LABEL, ocean_label_color=theme.MAP_OCEAN_LABEL)
@@ -401,11 +462,49 @@ class StatsDialog(QDialog):
         return card
 
     def _valuable_card(self):
-        card, box = _card("Les plus précieux", "selon le prix estimé")
-        valuable = self.stats["valuable"]
+        """
+        Top shells by estimated price or by price paid (two-button toggle in the title row)
+        """
+        card, box = _card(tr("Les plus précieux"))
+        head = box.itemAt(0).layout()
+        toggle = QHBoxLayout()
+        toggle.setSpacing(0)
+        group = QButtonGroup(card)
+        for side, (key, text) in zip(("left", "right"), (("valuable", tr("Valeur estimée")),
+                                                         ("valuable_paid", tr("Prix acheté")))):
+            button = QPushButton(text)
+            button.setObjectName("segment")
+            button.setProperty("side", side)
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setToolTip(tr("Classer selon la valeur estimée") if key == "valuable"
+                              else tr("Classer selon le prix acheté"))
+            button.toggled.connect(lambda checked, key=key: checked and self._fill_valuable(key))
+            group.addButton(button)
+            toggle.addWidget(button)
+        head.addLayout(toggle)
+        self.valuable_rows = QVBoxLayout()
+        self.valuable_rows.setSpacing(0)
+        box.addLayout(self.valuable_rows)
+        box.addStretch(1)
+        group.buttons()[0].setChecked(True)
+        return card
+
+    def _fill_valuable(self, key):
+        """
+        (Re)build the rows of the "most valuable" card from stats[key]
+        """
+        while self.valuable_rows.count():
+            widget = self.valuable_rows.takeAt(0).widget()
+            if widget:
+                widget.setParent(None)      # off the card now; deleteLater only runs on the next loop pass
+                widget.deleteLater()
+        valuable = self.stats[key]
         if not valuable:
-            box.addWidget(_label("Aucun prix estimé n'est renseigné.", name="emptyNote"))
-            return card
+            empty = tr("Aucune valeur estimée n'est renseignée.") if key == "valuable" \
+                else tr("Aucun prix acheté n'est renseigné.")
+            self.valuable_rows.addWidget(_label(empty, name="emptyNote"))
+            return
         for rank, item in enumerate(valuable, start=1):
             row = ClickableRow()
             line = QHBoxLayout(row)
@@ -415,17 +514,16 @@ class StatsDialog(QDialog):
             name = _label(f"{item['famille']} · <i>{item['espece']}</i> · var. {item['variante']}")
             name.setTextFormat(Qt.RichText)
             line.addWidget(name, 1)
-            line.addWidget(_label(format_euro(item["value"]), "strong", align=Qt.AlignRight | Qt.AlignVCenter))
-            row.setToolTip("Cliquez pour afficher ce coquillage")
+            line.addWidget(_label(format_price(item["value"]), "strong", align=Qt.AlignRight | Qt.AlignVCenter))
+            row.setToolTip(tr("Cliquez pour afficher ce coquillage"))
             row.clicked.connect(lambda entry_id=item["id"]: self._pick_entry(entry_id))
-            box.addWidget(row)
-        return card
+            self.valuable_rows.addWidget(row)
 
     def _completeness_card(self):
-        card, box = _card("Fiches à compléter", "cliquez pour voir les fiches incomplètes")
+        card, box = _card(tr("Fiches à compléter"), tr("cliquez pour voir les fiches incomplètes"))
         metrics = QFontMetrics(self.font())
         completeness = self.stats["completeness"]
-        name_width = max(metrics.horizontalAdvance(label) for label, _, _, _ in completeness) + 16
+        name_width = max(metrics.horizontalAdvance(tr(label)) for label, _, _, _ in completeness) + 16
         figure_width = max(metrics.horizontalAdvance(f"{c} / {t}") for _, c, t, _ in completeness) + 12
         action_width = max(metrics.horizontalAdvance(self._action_text(t - c)) for _, c, t, _ in completeness) + 12
         for label, count, total, key in completeness:
@@ -435,7 +533,7 @@ class StatsDialog(QDialog):
             line = QGridLayout(row)
             line.setContentsMargins(8, 4, 8, 4)
             line.setHorizontalSpacing(12)
-            name = _label(label)
+            name = _label(tr(label))
             name.setFixedWidth(name_width)
             line.addWidget(name, 0, 0)
             line.addWidget(Bar(count / total if total else 0), 0, 1)
@@ -448,19 +546,20 @@ class StatsDialog(QDialog):
             line.addWidget(action, 0, 3)
             line.setColumnStretch(1, 1)
             if missing:
-                row.setToolTip(f"Cliquez pour afficher les {missing} fiche{'s' if missing > 1 else ''} "
-                               f"sans {label.lower()} dans la collection")
+                row.setToolTip(trn(missing, "Cliquez pour afficher la fiche sans {label} dans la collection",
+                                   "Cliquez pour afficher les {n} fiches sans {label} dans la collection",
+                                   label=tr(label).lower()))
                 row.clicked.connect(lambda key=key: self._pick_missing(key))
             else:
-                row.setToolTip(f"{label} : toutes les fiches sont complètes")
+                row.setToolTip(tr("{label} : toutes les fiches sont complètes", label=tr(label)))
             box.addWidget(row)
         return card
 
     @staticmethod
     def _action_text(missing):
         if not missing:
-            return "Complet"
-        return f"Voir {'la' if missing == 1 else 'les'} {missing} ›"
+            return tr("Complet")
+        return trn(missing, "Voir la {n} ›", "Voir les {n} ›")
 
     #---------------------------------------------------------------- actions
 

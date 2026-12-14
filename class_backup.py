@@ -26,6 +26,7 @@ from PyQt5.QtWidgets import (
 )
 
 import theme
+from i18n import tr, trn
 
 #--------------------------------------------------------------------------------------------
 #
@@ -67,10 +68,10 @@ def list_backups(db_path):
             match = _DATE_IN_NAME.search(name)
             when = (datetime.strptime("".join(match.groups()), "%Y-%m-%d%H%M%S") if match
                     else datetime.fromtimestamp(os.path.getmtime(path)))
-            label = "Avant une restauration" if "avant-restauration" in name else "Sauvegarde automatique (au démarrage)"
+            label = tr("Avant une restauration") if "avant-restauration" in name else tr("Sauvegarde automatique (au démarrage)")
             found.append({"path": path, "when": when, "label": label})
-    for suffix, label in ((".backup", "Avant la dernière suppression"),
-                          (".pre-upgrade.backup", "Avant la mise à jour de la base")):
+    for suffix, label in ((".backup", tr("Avant la dernière suppression")),
+                          (".pre-upgrade.backup", tr("Avant la mise à jour de la base"))):
         path = db_path + suffix
         if os.path.isfile(path):
             found.append({"path": path, "when": datetime.fromtimestamp(os.path.getmtime(path)), "label": label})
@@ -96,7 +97,11 @@ def safety_copy_path(db_path):
 #
 #--------------------------------------------------------------------------------------------
 
-DIALOG_STYLE = f"""
+def dialog_style():
+    """
+    Stylesheet of the dialog, in the colours of the current theme
+    """
+    return f"""
 QDialog#restoreDialog {{ background: {theme.SURFACE}; }}
 QLabel#restoreTitle {{ font-size: 16pt; font-weight: 700; }}
 QListWidget {{ border: 1px solid {theme.BORDER}; border-radius: 10px; padding: 4px; outline: 0; }}
@@ -107,7 +112,7 @@ QListWidget::item:selected {{ background: {theme.ACCENT_TINT}; color: {theme.INK
 
 
 def format_when(when):
-    return f"{when:%d/%m/%Y à %H:%M}"
+    return tr("{date} à {time}", date=f"{when:%d/%m/%Y}", time=f"{when:%H:%M}")
 
 
 class RestoreDialog(QDialog):
@@ -119,19 +124,19 @@ class RestoreDialog(QDialog):
         self.chosen_path = None
         self.chosen_count = None
         self.setObjectName("restoreDialog")
-        self.setWindowTitle("Restaurer une sauvegarde")
-        self.setStyleSheet(DIALOG_STYLE)
+        self.setWindowTitle(tr("Restaurer une sauvegarde"))
+        self.setStyleSheet(dialog_style())
         self.resize(640, 520)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 22, 28, 22)
         layout.setSpacing(14)
-        title = QLabel("Restaurer une sauvegarde")
+        title = QLabel(tr("Restaurer une sauvegarde"))
         title.setObjectName("restoreTitle")
         layout.addWidget(title)
-        intro = QLabel(f"Choisissez la version de la collection à remettre en place. La collection actuelle "
-                       f"({current_count} coquillage{'s' if current_count > 1 else ''}) sera d'abord sauvegardée : "
-                       f"vous pourrez revenir en arrière.")
+        intro = QLabel(tr("Choisissez la version de la collection à remettre en place. La collection actuelle ({count}) "
+                          "sera d'abord sauvegardée : vous pourrez revenir en arrière.",
+                          count=trn(current_count, "{n} coquillage", "{n} coquillages")))
         intro.setProperty("role", "muted")
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -139,11 +144,11 @@ class RestoreDialog(QDialog):
         self.list = QListWidget()
         for backup in backups:
             count = backup["count"]
-            item = QListWidgetItem(f"{format_when(backup['when'])}   ·   {count} coquillage{'s' if count > 1 else ''}\n{backup['label']}")
+            item = QListWidgetItem(f"{format_when(backup['when'])}   ·   {trn(count, '{n} coquillage', '{n} coquillages')}\n{backup['label']}")
             item.setData(Qt.UserRole, backup)
             self.list.addItem(item)
         if not backups:
-            item = QListWidgetItem("Aucune sauvegarde trouvée.")
+            item = QListWidgetItem(tr("Aucune sauvegarde trouvée."))
             item.setFlags(Qt.NoItemFlags)
             self.list.addItem(item)
         self.list.itemSelectionChanged.connect(self._selection_changed)
@@ -151,16 +156,16 @@ class RestoreDialog(QDialog):
         layout.addWidget(self.list, 1)
 
         buttons = QHBoxLayout()
-        other = QPushButton("Choisir un autre fichier…")
+        other = QPushButton(tr("Choisir un autre fichier…"))
         other.setCursor(Qt.PointingHandCursor)
         other.clicked.connect(self._choose_file)
         buttons.addWidget(other)
         buttons.addStretch(1)
-        cancel = QPushButton("Annuler")
+        cancel = QPushButton(tr("Annuler"))
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.clicked.connect(self.reject)
         buttons.addWidget(cancel)
-        self.btn_restore = QPushButton("Restaurer")
+        self.btn_restore = QPushButton(tr("Restaurer"))
         self.btn_restore.setProperty("variant", "primary")
         self.btn_restore.setIcon(theme.svg_icon("restore", theme.SURFACE))
         self.btn_restore.setCursor(Qt.PointingHandCursor)
@@ -184,15 +189,15 @@ class RestoreDialog(QDialog):
         """
         Restore from a copy made with Fichier > Sauvegarder la base (anywhere on disk)
         """
-        path = QFileDialog.getOpenFileName(self, "Choisir une sauvegarde", "",
-                                           "Base Spira (*.db *.backup);;Tous les fichiers (*)")[0]
+        path = QFileDialog.getOpenFileName(self, tr("Choisir une sauvegarde"), "",
+                                           f"{tr('Base Spira')} (*.db *.backup);;{tr('Tous les fichiers')} (*)")[0]
         if not path:
             return
         count = inspect_db(path)
         if count is None:
             from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Fichier non reconnu",
-                                "Ce fichier n'est pas une sauvegarde de collection Spira.")
+            QMessageBox.warning(self, tr("Fichier non reconnu"),
+                                tr("Ce fichier n'est pas une sauvegarde de collection Spira."))
             return
         self._choose({"path": path, "count": count})
 

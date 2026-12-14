@@ -20,6 +20,8 @@ import math
 
 import numpy as np
 
+import i18n
+
 #--------------------------------------------------------------------------------------------
 #                                   Miller projection
 #--------------------------------------------------------------------------------------------
@@ -68,12 +70,21 @@ def is_valid(lon, lat):
     return -180 <= lon <= 180 and -90 <= lat <= 90
 
 
+def west_letter():
+    """
+    "W" (west) in English, "O" (ouest) in French
+    """
+    return "O" if i18n.language() == "fr" else "W"
+
+
 def format_lonlat(lon, lat):
     """
-    (57.52, -20.25) -> "20,3° S · 57,5° E"
+    (57.52, -20.25) -> "20.3° S · 57.5° E" (English) / "20,3° S · 57,5° E" (French)
     """
-    lat_txt = f"{abs(lat):.1f}° {'N' if lat >= 0 else 'S'}".replace(".", ",")
-    lon_txt = f"{abs(lon):.1f}° {'E' if lon >= 0 else 'O'}".replace(".", ",")
+    lat_txt = f"{abs(lat):.1f}° {'N' if lat >= 0 else 'S'}"
+    lon_txt = f"{abs(lon):.1f}° {'E' if lon >= 0 else west_letter()}"
+    if i18n.language() == "fr":
+        lat_txt, lon_txt = lat_txt.replace(".", ","), lon_txt.replace(".", ",")
     return f"{lat_txt} · {lon_txt}"
 
 #--------------------------------------------------------------------------------------------

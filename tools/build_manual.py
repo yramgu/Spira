@@ -1,12 +1,15 @@
 """
 # Name:        build_manual
-# Purpose:     build the user manual web page (ui/manual/manuel.html) from ui/manual/manuel.md
+# Purpose:     build the user manual web pages from their markdown source:
+#                  ui/manual/manuel.md    -> manuel.html     (French, screenshots in img/)
+#                  ui/manual/manual_en.md -> manual_en.html  (English, screenshots in img_en/)
 #
 # Usage (from the project folder, conda env venv-shellfish):
 #     python tools/build_manual.py
 #
-# Edit ui/manual/manuel.md, then run this script. Screenshots: tools/manual_screenshots.py
-# The page has a table of contents pinned on the left (built from the ## and ### titles)
+# Edit the .md files, then run this script. Screenshots: tools/manual_screenshots.py
+# The application opens the manual of its language (i18n.MANUALS).
+# Each page has a table of contents pinned on the left (built from the ## and ### titles)
 # that highlights the section being read.
 """
 
@@ -18,18 +21,24 @@ from string import Template
 import markdown
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "ui", "manual", "manuel.md")
-TARGET = os.path.join(ROOT, "ui", "manual", "manuel.html")
+FOLDER = os.path.join(ROOT, "ui", "manual")
 sys.path.insert(0, ROOT)
 import theme   # same colours as the application  # noqa: E402
+import i18n    # which page the application opens for each language  # noqa: E402
+
+# texts of the page around the manual itself, per language
+PAGE_TEXTS = {
+    "fr": {"title": "Manuel d'utilisation - Spira", "sub": "Manuel d'utilisation", "contents": "Sommaire"},
+    "en": {"title": "User manual - Spira", "sub": "User manual", "contents": "Contents"},
+}
 
 # $name placeholders (string.Template), so CSS and JavaScript braces need no escaping
 TEMPLATE = Template("""<!doctype html>
-<html lang="fr">
+<html lang="$lang">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manuel d'utilisation - Spira</title>
+<title>$title</title>
 <style>
 :root {
   --accent: $accent;
@@ -145,19 +154,19 @@ dd { margin: 6px 0 0 0; padding-left: 18px; border-left: 3px solid var(--border)
 </head>
 <body id="haut">
 <div class="layout">
-  <nav class="sidebar" aria-label="Sommaire">
+  <nav class="sidebar" aria-label="$contents">
     <a class="brand" href="#haut">
       <span class="logo" aria-hidden="true">S</span>
-      <span><span class="name">Spira</span><br><span class="sub">Manuel d'utilisation</span></span>
+      <span><span class="name">Spira</span><br><span class="sub">$sub</span></span>
     </a>
-    <p class="navtitle">Sommaire</p>
+    <p class="navtitle">$contents</p>
     $nav
   </nav>
   <main>
 $body
   </main>
 </div>
-<a class="top" href="#haut">&uarr; Sommaire</a>
+<a class="top" href="#haut">&uarr; $contents</a>
 <script>
 // Highlight, in the table of contents, the section being read
 (function () {
@@ -214,8 +223,13 @@ def nav_html(tokens):
     return "<ul>" + "".join(items) + "</ul>"
 
 
-def build():
-    with open(SOURCE, encoding="utf-8") as f:
+def build(lang):
+    """
+    Build the manual of language `lang`; returns False if an image or a link is missing
+    """
+    target = os.path.join(FOLDER, i18n.MANUALS[lang])
+    source = os.path.splitext(target)[0] + ".md"
+    with open(source, encoding="utf-8") as f:
         text = f.read()
     converter = markdown.Markdown(
         extensions=["toc", "admonition", "attr_list", "def_list", "sane_lists"],
@@ -224,23 +238,25 @@ def build():
     )
     body = converter.convert(text)
     page = TEMPLATE.safe_substitute(
-        body=body, nav=nav_html(converter.toc_tokens),
+        body=body, nav=nav_html(converter.toc_tokens), lang=lang, **PAGE_TEXTS[lang],
         accent=theme.ACCENT, accent_dark=theme.ACCENT_HOVER, tint=theme.ACCENT_TINT, ink=theme.INK,
         muted=theme.MUTED, ground=theme.GROUND, surface=theme.SURFACE, border=theme.BORDER)
-    with open(TARGET, "w", encoding="utf-8") as f:
+    with open(target, "w", encoding="utf-8") as f:
         f.write(page)
 
     # every screenshot and every link of the table of contents must exist
-    folder = os.path.dirname(TARGET)
-    missing = [src for src in re.findall(r'src="([^"]+)"', page) if not os.path.isfile(os.path.join(folder, src))]
+    missing = [src for src in re.findall(r'src="([^"]+)"', page) if not os.path.isfile(os.path.join(FOLDER, src))]
     ids = set(re.findall(r'id="([^"]+)"', page))
     broken = [href for href in set(re.findall(r'href="#([^"]+)"', page)) if href not in ids]
-    print(f"Manual written: {TARGET}")
+    print(f"Manual written: {target}")
     if missing or broken:
-        print("Missing images:", ", ".join(missing) or "-")
-        print("Broken links:", ", ".join(broken) or "-")
-        sys.exit(1)
+        print("  Missing images:", ", ".join(missing) or "-")
+        print("  Broken links:", ", ".join(broken) or "-")
+        return False
+    return True
 
 
 if __name__ == "__main__":
-    build()
+    results = [build(lang) for lang in i18n.MANUALS]
+    if not all(results):
+        sys.exit(1)

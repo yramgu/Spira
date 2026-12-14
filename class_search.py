@@ -32,6 +32,7 @@ from PyQt5.QtWidgets import (
 
 import geo
 import theme
+from i18n import tr, trn
 from class_export import as_number
 
 #--------------------------------------------------------------------------------------------
@@ -39,6 +40,7 @@ from class_export import as_number
 #--------------------------------------------------------------------------------------------
 
 # (key, label, kind, placeholder)   kind: text | number | choice
+# labels and placeholders in French, translated when shown (tr)
 FIELDS = [
     ("Famille",     "Famille",     "text",   "ex. Conidae"),
     ("Espece",      "Espèce",      "text",   "ex. textile"),
@@ -48,13 +50,13 @@ FIELDS = [
     ("Stockage",    "Stockage",    "text",   "ex. vitrine"),
     ("Taille",      "Taille",      "text",   ""),
     ("Commentaire", "Commentaire", "text",   ""),
-    ("Prix_est",    "Prix estimé", "number", "ex. >100"),
+    ("Prix_est",    "Valeur estimée", "number", "ex. >100"),
     ("Prix_rel",    "Prix acheté", "number", "ex. 10-50"),
     ("photo",       "Photo",       "choice", ""),
     ("position",    "Position",    "choice", ""),
 ]
 LABELS = {key: label for key, label, _, _ in FIELDS}
-CHOICES = ["Tous", "Avec", "Sans"]
+CHOICES = ["Tous", "Avec", "Sans"]     # criteria values (also when the interface is in English)
 # Besides the fields above, criteria may hold {"missing": <text or number key>}: shells where
 # that information is empty (used by Statistiques > Fiches à compléter). It has no input
 # in the dialog. Photo and position use "photo" / "position": "Sans" instead.
@@ -72,7 +74,7 @@ def is_missing(row, key):
     return normalize(row.get(key)) == ""
 
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
-_RANGE = re.compile(rf"^{_NUMBER}\s*(?:-|à|a)\s*{_NUMBER}$")
+_RANGE = re.compile(rf"^{_NUMBER}\s*(?:-|à|a|to)\s*{_NUMBER}$")
 _COMPARE = re.compile(rf"^(>=|<=|>|<|=)?\s*{_NUMBER}$")
 
 
@@ -158,14 +160,15 @@ def describe_zone(zone):
         return f"{abs(lat):.0f}° {'N' if lat >= 0 else 'S'}"
 
     def lon_text(lon):
-        return f"{abs(lon):.0f}° {'E' if lon >= 0 else 'O'}"
+        return f"{abs(lon):.0f}° {'E' if lon >= 0 else geo.west_letter()}"
     lon_min, lat_min, lon_max, lat_max = zone
-    return f"zone {lat_text(lat_min)} – {lat_text(lat_max)}, {lon_text(lon_min)} – {lon_text(lon_max)}"
+    return tr("zone {lat_min} – {lat_max}, {lon_min} – {lon_max}", lat_min=lat_text(lat_min),
+              lat_max=lat_text(lat_max), lon_min=lon_text(lon_min), lon_max=lon_text(lon_max))
 
 
 def validate(criteria):
     """
-    Labels of the number fields whose text cannot be read
+    Labels (French, untranslated) of the number fields whose text cannot be read
     """
     invalid = []
     for key, label, kind, _ in FIELDS:
@@ -221,14 +224,16 @@ def describe(criteria):
         if value is None:
             continue
         if kind == "text":
-            parts.append(f"{label} contient « {value} »")
+            parts.append(tr("{label} contient « {value} »", label=tr(label), value=value))
         elif kind == "number":
-            parts.append(f"{label} {value}")
+            parts.append(f"{tr(label)} {value}")
+        elif value == "Avec":
+            parts.append(tr("avec {label}", label=tr(label).lower()))
         else:
-            parts.append(f"{value.lower()} {label.lower()}")
+            parts.append(tr("sans {label}", label=tr(label).lower()))
     missing = clean_criteria(criteria).get("missing")
     if missing in LABELS:
-        parts.append(f"sans {LABELS[missing].lower()}")
+        parts.append(tr("sans {label}", label=tr(LABELS[missing]).lower()))
     zone = clean_criteria(criteria).get("zone")
     if zone:
         parts.append(describe_zone(zone))
@@ -238,7 +243,11 @@ def describe(criteria):
 #                                   Dialog
 #--------------------------------------------------------------------------------------------
 
-DIALOG_STYLE = f"""
+def dialog_style():
+    """
+    Stylesheet of the dialog, in the colours of the current theme
+    """
+    return f"""
 QDialog#searchDialog {{ background: {theme.SURFACE}; }}
 QLabel#searchTitle {{ font-size: 16pt; font-weight: 700; }}
 QLabel#resultCount {{ font-size: 12pt; font-weight: 600; }}
@@ -262,19 +271,19 @@ class AdvancedSearchDialog(QDialog):
         # the map zone has no input here; the window keeps it, so the count includes it
         self.zone = (criteria or {}).get("zone")
         self.setObjectName("searchDialog")
-        self.setWindowTitle("Recherche avancée")
-        self.setStyleSheet(DIALOG_STYLE)
+        self.setWindowTitle(tr("Recherche avancée"))
+        self.setStyleSheet(dialog_style())
         self.setMinimumWidth(720)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 22, 28, 22)
         layout.setSpacing(16)
         layout.setSizeConstraint(QLayout.SetMinimumSize)     # never squeeze the fields together
-        title = QLabel("Recherche avancée")
+        title = QLabel(tr("Recherche avancée"))
         title.setObjectName("searchTitle")
         layout.addWidget(title)
-        intro = QLabel("Remplissez un ou plusieurs champs. Seules les fiches qui correspondent "
-                       "à tous les champs remplis seront affichées. Majuscules et accents sont ignorés.")
+        intro = QLabel(tr("Remplissez un ou plusieurs champs. Seules les fiches qui correspondent "
+                          "à tous les champs remplis seront affichées. Majuscules et accents sont ignorés."))
         intro.setProperty("role", "muted")
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -285,21 +294,23 @@ class AdvancedSearchDialog(QDialog):
         for index, (key, label, kind, placeholder) in enumerate(FIELDS):
             cell = QVBoxLayout()
             cell.setSpacing(5)
-            caption = QLabel(label)
+            caption = QLabel(tr(label))
             if kind == "number" and key != "Variante":
                 # help on the label line (a separate hint line under the field gets squeezed by Qt)
-                caption.setText(f'{label} <span style="color:{theme.DISABLED_TEXT};">· plus de &gt;100 · moins de &lt;20 · entre 10-50</span>')
+                help_text = tr("· plus de &gt;100 · moins de &lt;20 · entre 10-50")
+                caption.setText(f'{tr(label)} <span style="color:{theme.DISABLED_TEXT};">{help_text}</span>')
                 caption.setTextFormat(Qt.RichText)
             caption.setProperty("role", "fieldLabel")
             cell.addWidget(caption)
             if kind == "choice":
                 widget = QComboBox()
-                widget.addItems(CHOICES)
+                for choice in CHOICES:          # shown translated, the value stays CHOICES
+                    widget.addItem(tr(choice), choice)
                 widget.setCursor(Qt.PointingHandCursor)
                 widget.currentIndexChanged.connect(self.refresh)
             else:
                 widget = QLineEdit()
-                widget.setPlaceholderText(placeholder)
+                widget.setPlaceholderText(tr(placeholder))
                 widget.setClearButtonEnabled(True)
                 widget.textChanged.connect(self.refresh)
             cell.addWidget(widget)
@@ -317,16 +328,16 @@ class AdvancedSearchDialog(QDialog):
         layout.addWidget(bar)
 
         buttons = QHBoxLayout()
-        self.btn_clear = QPushButton("Effacer les champs")
+        self.btn_clear = QPushButton(tr("Effacer les champs"))
         self.btn_clear.setCursor(Qt.PointingHandCursor)
         self.btn_clear.clicked.connect(self.clear)
         buttons.addWidget(self.btn_clear)
         buttons.addStretch(1)
-        cancel = QPushButton("Annuler")
+        cancel = QPushButton(tr("Annuler"))
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.clicked.connect(self.reject)
         buttons.addWidget(cancel)
-        self.btn_apply = QPushButton("Afficher dans la collection")
+        self.btn_apply = QPushButton(tr("Afficher dans la collection"))
         self.btn_apply.setProperty("variant", "primary")
         self.btn_apply.setIcon(theme.svg_icon("search", theme.SURFACE))
         self.btn_apply.setCursor(Qt.PointingHandCursor)
@@ -345,7 +356,7 @@ class AdvancedSearchDialog(QDialog):
         """
         values = {}
         for key, widget in self.inputs.items():
-            values[key] = widget.currentText() if isinstance(widget, QComboBox) else widget.text()
+            values[key] = widget.currentData() if isinstance(widget, QComboBox) else widget.text()
         return clean_criteria(values)
 
     def set_criteria(self, criteria):
@@ -372,19 +383,20 @@ class AdvancedSearchDialog(QDialog):
                 widget.setProperty("invalid", label in invalid)
                 theme.repolish(widget)
         if invalid:
-            self._set_result(f"Format non reconnu : {', '.join(invalid)}", "error")
+            self._set_result(tr("Format non reconnu : {fields}", fields=", ".join(tr(label) for label in invalid)), "error")
             self.btn_apply.setEnabled(False)
             return
         counted = dict(criteria, zone=self.zone) if self.zone else criteria
         count = int(filter_mask(self.data, counted, self.ids_with_image).sum())
         if not criteria and self.zone:
-            self._set_result(f"Aucun champ rempli : les {count} fiches de la zone de la carte seront affichées", "none")
+            self._set_result(tr("Aucun champ rempli : les {count} fiches de la zone de la carte seront affichées",
+                                count=count), "none")
         elif not criteria:
-            self._set_result(f"Aucun champ rempli : les {len(self.data)} fiches seront affichées", "none")
+            self._set_result(tr("Aucun champ rempli : les {count} fiches seront affichées", count=len(self.data)), "none")
         elif count == 0:
-            self._set_result("Aucun coquillage ne correspond", "none")
+            self._set_result(tr("Aucun coquillage ne correspond"), "none")
         else:
-            self._set_result(f"{count} coquillage{'s' if count > 1 else ''} trouvé{'s' if count > 1 else ''}", "ok")
+            self._set_result(trn(count, "{n} coquillage trouvé", "{n} coquillages trouvés"), "ok")
         self.btn_apply.setEnabled(count > 0 or not criteria)
 
     def _set_result(self, text, state):

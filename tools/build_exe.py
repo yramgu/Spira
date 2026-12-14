@@ -49,7 +49,7 @@ def run_pyinstaller():
             "--paths", ROOT]
     for module in EXCLUDES:
         args += ["--exclude-module", module]
-    args.append(os.path.join(ROOT, "coquille_explorer.py"))
+    args.append(os.path.join(ROOT, "spira.py"))
     subprocess.run(args, check=True, cwd=ROOT, env=conda_env())
 
 

@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User manual - Spira</title>
+<style>
+:root {
+  --accent: #B54708;
+  --accent-dark: #93370D;
+  --tint: #F8EDE6;
+  --ink: #12201F;
+  --muted: #5B6B69;
+  --ground: #F3F5F4;
+  --surface: #FFFFFF;
+  --border: #E2E8E6;
+  --sidebar: 300px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: "Segoe UI", system-ui, sans-serif; font-size: 19px; line-height: 1.6;
+}
+.layout { display: flex; align-items: flex-start; max-width: 1320px; margin: 0 auto; }
+
+/* ---------- pinned table of contents ---------- */
+.sidebar {
+  position: sticky; top: 0; flex: 0 0 var(--sidebar); height: 100vh; overflow-y: auto;
+  padding: 22px 16px 28px 22px; background: var(--surface); border-right: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 12px; margin: 0 0 22px 6px; text-decoration: none; color: var(--ink); }
+.brand .logo {
+  width: 42px; height: 42px; border-radius: 11px; background: var(--accent); color: #fff; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px;
+}
+.brand .name { font-weight: 700; font-size: 22px; line-height: 1.1; }
+.brand .sub { color: var(--muted); font-size: 15px; }
+.navtitle { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px 12px; }
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar a {
+  display: block; padding: 9px 12px; border-radius: 9px; text-decoration: none;
+  color: var(--ink); font-size: 17px; line-height: 1.3;
+}
+.sidebar a:hover { background: var(--ground); }
+.sidebar li.active > a { background: var(--tint); color: var(--accent-dark); font-weight: 700; }
+.sidebar ul.sub { display: none; margin: 2px 0 6px 14px; padding-left: 8px; border-left: 2px solid var(--border); }
+.sidebar li.open > ul.sub { display: block; }
+.sidebar ul.sub a { font-size: 15.5px; padding: 6px 10px; color: var(--muted); }
+.sidebar ul.sub li.active > a { background: transparent; color: var(--accent-dark); font-weight: 700; }
+
+/* ---------- content ---------- */
+main {
+  flex: 1 1 auto; min-width: 0; max-width: 980px; margin: 24px 28px 80px; padding: 32px 44px 48px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+}
+h1 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 28px; color: var(--accent); margin: 48px 0 16px; padding-top: 8px; scroll-margin-top: 16px; }
+h3 { font-size: 22px; margin: 32px 0 10px; scroll-margin-top: 16px; }
+hr { border: none; border-top: 1px solid var(--border); margin: 40px 0 0; }
+p { margin: 0 0 14px; }
+a { color: var(--accent-dark); }
+strong { font-weight: 650; }
+img {
+  display: block; max-width: 100%; height: auto; margin: 14px 0 22px;
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 14px rgba(18, 32, 31, 0.10);
+}
+code { font-family: inherit; background: var(--tint); padding: 1px 6px; border-radius: 5px; }
+
+/* numbered steps: big round numbers */
+main ol { list-style: none; counter-reset: step; padding-left: 0; margin: 0 0 18px; }
+main ol > li { counter-increment: step; position: relative; padding-left: 52px; margin: 0 0 14px; min-height: 36px; }
+main ol > li::before {
+  content: counter(step); position: absolute; left: 0; top: 0;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px;
+}
+main ul { padding-left: 26px; margin: 0 0 18px; }
+main ul li { margin: 0 0 8px; }
+
+/* tip and note boxes */
+.admonition { border-radius: 12px; padding: 16px 22px; margin: 18px 0 24px; background: var(--tint); }
+.admonition.note { background: #EAF2F8; }
+.admonition-title { font-weight: 700; margin-bottom: 6px; }
+.admonition.tip .admonition-title::before { content: "\2605  "; color: var(--accent); }
+.admonition.note .admonition-title::before { content: "\2139  "; color: #3F6C88; }
+.admonition p:last-child { margin-bottom: 0; }
+
+/* questions */
+dl { margin: 0; }
+dt { font-weight: 700; margin-top: 22px; }
+dd { margin: 6px 0 0 0; padding-left: 18px; border-left: 3px solid var(--border); }
+
+/* back to top: only useful on small screens, where the table of contents is not pinned */
+.top { display: none; }
+
+@media (max-width: 900px) {
+  .layout { display: block; }
+  .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  .sidebar ul.sub { display: none !important; }
+  main { margin: 0; border-radius: 0; border: none; padding: 20px 16px 40px; }
+  h1 { font-size: 28px; }
+  .top {
+    display: block; position: fixed; right: 16px; bottom: 16px; background: var(--accent); color: #fff;
+    text-decoration: none; font-weight: 700; padding: 12px 18px; border-radius: 999px;
+    box-shadow: 0 4px 14px rgba(18, 32, 31, 0.25);
+  }
+}
+@media print {
+  body { background: #fff; font-size: 12pt; }
+  .sidebar, .top { display: none; }
+  .layout { display: block; }
+  main { border: none; margin: 0; padding: 0; max-width: none; }
+  img, .admonition, li { break-inside: avoid; }
+  img { box-shadow: none; max-height: 14cm; width: auto; }
+  h2 { break-before: page; }
+}
+</style>
+</head>
+<body id="haut">
+<div class="layout">
+  <nav class="sidebar" aria-label="Contents">
+    <a class="brand" href="#haut">
+      <span class="logo" aria-hidden="true">S</span>
+      <span><span class="name">Spira</span><br><span class="sub">User manual</span></span>
+    </a>
+    <p class="navtitle">Contents</p>
+    <ul><li><a href="#the-spira-window">The Spira window</a></li><li><a href="#finding-a-shell">Finding a shell</a></li><li><a href="#looking-at-a-record">Looking at a record</a><ul class="sub"><li><a href="#seeing-the-photo-full-size">Seeing the photo full size</a></li><li><a href="#using-the-map">Using the map</a></li><li><a href="#showing-the-shells-of-a-region">Showing the shells of a region</a></li></ul></li><li><a href="#adding-a-shell">Adding a shell</a></li><li><a href="#changing-a-record">Changing a record</a><ul class="sub"><li><a href="#checking-the-species-name">Checking the species name</a></li><li><a href="#if-you-forget-to-save">If you forget to save</a></li></ul></li><li><a href="#deleting-a-record">Deleting a record</a><ul class="sub"><li><a href="#i-made-a-mistake">I made a mistake!</a></li></ul></li><li><a href="#printing-a-record">Printing a record</a></li><li><a href="#the-file-menu">The File menu</a><ul class="sub"><li><a href="#printing-the-catalogue">Printing the catalogue</a></li><li><a href="#exporting-the-collection-to-excel">Exporting the collection to Excel</a></li></ul></li><li><a href="#the-tools-menu">The Tools menu</a><ul class="sub"><li><a href="#statistics">Statistics</a></li><li><a href="#advanced-search">Advanced search</a></li><li><a href="#restore-a-backup">Restore a backup</a></li></ul></li><li><a href="#the-settings-menu">The Settings menu</a><ul class="sub"><li><a href="#changing-the-language">Changing the language</a></li><li><a href="#changing-the-currency">Changing the currency</a></li></ul></li><li><a href="#your-data-is-protected">Your data is protected</a><ul class="sub"><li><a href="#putting-back-an-old-version-of-the-collection">Putting back an old version of the collection</a></li></ul></li><li><a href="#frequently-asked-questions">Frequently asked questions</a></li></ul>
+  </nav>
+  <main>
+<h1 id="spira-user-manual">Spira user manual</h1>
+<p>Spira helps you <strong>organise</strong> and <strong>find</strong> your shell collection:
+photos, names, where each shell was found and where it is stored.</p>
+<p>Read this manual from start to finish, or click a topic in the <strong>contents, on the left</strong>.
+The topic you are reading is highlighted in orange there.</p>
+<hr>
+<h2 id="the-spira-window">The Spira window</h2>
+<p><img alt="The Spira window, with its six numbered parts" src="img_en/01_fenetre.jpg"></p>
+<ol>
+<li><strong>The list</strong> of your shells. Click a row to see its record.</li>
+<li><strong>The record</strong> of the chosen shell: its name and all its details.</li>
+<li><strong>The photo</strong> of the shell.</li>
+<li><strong>The map</strong>: the place where it was found.</li>
+<li><strong>The menus</strong> File, Tools, Settings and About.</li>
+<li><strong>The Help button</strong>: it opens this manual.</li>
+</ol>
+<p><img alt="The Help button, top right" src="img_en/02_bouton_aide.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>You can also open this manual with the <strong>F1</strong> key on the keyboard.</p>
+</div>
+<hr>
+<h2 id="finding-a-shell">Finding a shell</h2>
+<ol>
+<li>Click in the <strong>Family</strong> box (or in the <strong>Species</strong> box).</li>
+<li>Type part of the name, at the start or in the middle. For example: <strong>cyp</strong>.
+   Capital letters and accents do not matter.</li>
+<li>The list now only shows the shells that match.</li>
+</ol>
+<p><img alt="Search by family: only the Cypraeidae remain in the list" src="img_en/03_recherche.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">To see the whole collection again</p>
+<p>Delete what you typed, or click the small cross at the end of the box.</p>
+</div>
+<hr>
+<h2 id="looking-at-a-record">Looking at a record</h2>
+<ol>
+<li>Click a row in the list <strong>(1)</strong>.</li>
+<li>The record appears beside it <strong>(2)</strong>, with the photo and the map.</li>
+</ol>
+<p><img alt="A row chosen in the list and its record" src="img_en/04_choisir.jpg"></p>
+<h3 id="seeing-the-photo-full-size">Seeing the photo full size</h3>
+<ol>
+<li>
+<p>Click the photo.</p>
+<p><img alt="The photo: click it to enlarge it" src="img_en/05_photo.jpg"></p>
+</li>
+<li>
+<p>It fills the whole screen.</p>
+<p><img alt="The photo full size" src="img_en/06_photo_grande.jpg"></p>
+</li>
+<li>
+<p>To go back to Spira: click anywhere, or click <strong>Close</strong>.</p>
+</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Two photos?</p>
+<p>If the record has two photos, click the one you want to see.
+Full size, the <strong>arrows</strong> on each side of the screen (or the <strong>←</strong> and <strong>→</strong> keys)
+go from one photo to the other.</p>
+<p><img alt="The arrows to go from one photo to the other" src="img_en/06b_deux_photos_fleches.jpg"></p>
+</div>
+<h3 id="using-the-map">Using the map</h3>
+<p>The orange pin shows the place where the shell was found.
+Its coordinates are written above the map.</p>
+<p><img alt="The world map with the pin" src="img_en/07_carte.jpg"></p>
+<ul>
+<li><strong>To zoom in</strong>: hold down the left mouse button and
+  draw a rectangle around the area to enlarge.</li>
+<li><strong>To see the whole world again</strong>: double-click the map.</li>
+</ul>
+<p><img alt="The map zoomed in on the Indian Ocean" src="img_en/08_carte_zoom.jpg"></p>
+<h3 id="showing-the-shells-of-a-region">Showing the shells of a region</h3>
+<p>The map can also sort your collection: for example, all the shells
+found around Madagascar.</p>
+<ol>
+<li>Click the <strong>Zone</strong> button <strong>(1)</strong>, above the map.</li>
+<li>On the map, hold down the left mouse button and draw a rectangle
+   around the region <strong>(2)</strong>.</li>
+<li>The list now only shows the shells found inside this rectangle <strong>(3)</strong>.
+   They are marked with an orange dot on the map.</li>
+</ol>
+<p><img alt="The shells found in a region of the map" src="img_en/08b_carte_zone.jpg"></p>
+<p>To see the whole collection again, click <strong>Clear</strong> in the orange banner.</p>
+<div class="admonition note">
+<p class="admonition-title">Good to know</p>
+<p>Shells with no position on the map never appear in a zone.</p>
+</div>
+<hr>
+<h2 id="adding-a-shell">Adding a shell</h2>
+<ol>
+<li>
+<p>Click the <strong>New</strong> button <strong>(1)</strong>. An empty record appears <strong>(2)</strong>.</p>
+<p><img alt="The New button and the empty record" src="img_en/09_nouvelle_vide.jpg"></p>
+</li>
+<li>
+<p>Fill in the boxes <strong>(1)</strong>. Only <strong>Family</strong> and <strong>Species</strong> are required.</p>
+</li>
+<li>Click the <strong>Photo</strong> area <strong>(2)</strong> and choose the photo on your computer.</li>
+<li>
+<p>Click the <strong>map</strong> <strong>(3)</strong> at the place where the shell was found.</p>
+<p><img alt="The boxes to fill in, the photo area and the map" src="img_en/10_nouvelle_champs.jpg"></p>
+</li>
+<li>
+<p>Click <strong>Save</strong>. That's it!</p>
+<p><img alt="The Save button" src="img_en/11_nouvelle_enregistrer.jpg"></p>
+</li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Good to know</p>
+<p>The <strong>variant</strong> number is given automatically by Spira.
+You do not need to fill it in.</p>
+</div>
+<div class="admonition tip">
+<p class="admonition-title">Changed your mind?</p>
+<p>Click <strong>Cancel</strong>: nothing is saved.</p>
+</div>
+<hr>
+<h2 id="changing-a-record">Changing a record</h2>
+<ol>
+<li>Choose the shell in the list.</li>
+<li>
+<p>Click <strong>Edit</strong>.</p>
+<p><img alt="The Edit button" src="img_en/12_modifier_bouton.jpg"></p>
+</li>
+<li>
+<p>The word <strong>Editing</strong> appears <strong>(1)</strong> and the boxes turn white:
+   you can type in them <strong>(2)</strong>.</p>
+</li>
+<li>Click <strong>Save</strong> to keep your changes,
+   or <strong>Cancel</strong> to leave everything as it was <strong>(3)</strong>.</li>
+</ol>
+<p><img alt="A record being changed" src="img_en/13_modifier.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">Changing the photo or the place</p>
+<p>While editing, click the <strong>photo</strong> to choose another one,
+or the <strong>map</strong> to move the pin.</p>
+</div>
+<div class="admonition tip">
+<p class="admonition-title">A second photo</p>
+<p>A record can have <strong>two photos</strong>, for example the top and the underside of the shell.
+While editing, click the <strong>2nd photo</strong> button <strong>(1)</strong>, above the photo,
+and choose it.</p>
+<p><img alt="The 2nd photo button" src="img_en/13c_ajouter_photo2.jpg"></p>
+<p>The two photos are shown side by side <strong>(1)</strong> <strong>(2)</strong>.
+Click either one to replace it, or click <strong>Remove the 2nd</strong> <strong>(3)</strong> to take the second one away.</p>
+<p><img alt="Two photos side by side" src="img_en/13d_deux_photos.jpg"></p>
+</div>
+<h3 id="checking-the-species-name">Checking the species name</h3>
+<p>Spira can compare the name with <strong>WoRMS</strong>, the World Register of Marine Species.
+It corrects the spelling, gives the author and the year, and tells you if
+the species has changed its name.</p>
+<ol>
+<li>While editing (or for a new shell), write the <strong>Family</strong>
+   and the <strong>Species</strong>.</li>
+<li>Click <strong>Check name</strong>, just above the Species box <strong>(1)</strong>.</li>
+<li>A window shows what WoRMS knows <strong>(2)</strong>, and the boxes that can be
+   updated <strong>(3)</strong>. Untick what you want to keep as it is.</li>
+<li>Click <strong>Update the record</strong>, then <strong>Save</strong>.</li>
+</ol>
+<p><img alt="Checking the name with WoRMS" src="img_en/13b_verifier_nom.jpg"></p>
+<div class="admonition note">
+<p class="admonition-title">Internet needed</p>
+<p>The check needs an internet connection. Without one,
+Spira simply tells you so: you can go on working normally.</p>
+</div>
+<div class="admonition tip">
+<p class="admonition-title">The genus helps a lot</p>
+<p>You can write the species alone ("tigris") or with its genus ("Cypraea tigris").
+With the genus, WoRMS can also correct a typing mistake.</p>
+</div>
+<h3 id="if-you-forget-to-save">If you forget to save</h3>
+<p>Don't worry: Spira asks you.</p>
+<p><img alt="Spira asks whether to save the changes" src="img_en/14_question_enregistrer.jpg"></p>
+<ul>
+<li><strong>Save</strong>: your changes are kept.</li>
+<li><strong>Don't save</strong>: your changes are forgotten.</li>
+<li><strong>Keep editing</strong>: you go back to the record to finish it.</li>
+</ul>
+<hr>
+<h2 id="deleting-a-record">Deleting a record</h2>
+<ol>
+<li>Choose the shell in the list.</li>
+<li>Click <strong>Delete</strong>.</li>
+<li>Spira asks you to confirm. Click <strong>Delete</strong>.</li>
+</ol>
+<p><img alt="The confirmation question" src="img_en/15_supprimer.jpg"></p>
+<h3 id="i-made-a-mistake">I made a mistake!</h3>
+<p>For <strong>20 seconds</strong>, an <strong>Undo delete</strong> button appears
+at the bottom right of the window. Click it: the record comes back, with its photo.</p>
+<p><img alt="The Undo delete button, bottom right" src="img_en/16_annuler_suppression.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">More than 20 seconds later?</p>
+<p>You can still get the record back:
+see <a href="#your-data-is-protected">Your data is protected</a>.</p>
+</div>
+<hr>
+<h2 id="printing-a-record">Printing a record</h2>
+<ol>
+<li>Choose the shell in the list.</li>
+<li>
+<p>Click <strong>Print</strong>, at the bottom of the record.</p>
+<p><img alt="The Print button" src="img_en/17_imprimer_bouton.jpg"></p>
+</li>
+<li>
+<p>A <strong>preview</strong> window opens. It shows the page as it will be printed:</p>
+<p><img alt="The printed page: name, photo, details and map" src="img_en/18_apercu_fiche.jpg"></p>
+</li>
+<li>
+<p>At the top left of this window, click the <strong>printer</strong> button.</p>
+</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">Making a PDF file instead of printing</p>
+<p>In the list of printers, choose <strong>Microsoft Print to PDF</strong>.
+Spira will ask you where to put the file.</p>
+</div>
+<hr>
+<h2 id="the-file-menu">The File menu</h2>
+<p><img alt="The File menu" src="img_en/19_menu_fichier.jpg"></p>
+<ul>
+<li><strong>Print the record</strong>: same as the Print button.</li>
+<li><strong>Print the catalogue</strong>: the whole collection on paper, see below.</li>
+<li><strong>Export the collection to Excel</strong>: see below.</li>
+<li><strong>Back up the database</strong>: makes a copy of your whole collection,
+  for example on a USB stick.</li>
+</ul>
+<h3 id="printing-the-catalogue">Printing the catalogue</h3>
+<p>Prints the list of your whole collection, sorted by family, with a small photo of each shell.</p>
+<ol>
+<li>Click <strong>File</strong>, then <strong>Print the catalogue</strong>.</li>
+<li>If a search is active, Spira asks whether to print <strong>the whole collection</strong>
+   or only <strong>the displayed list</strong>.</li>
+<li>The preview opens: click the <strong>printer</strong> button.</li>
+</ol>
+<p><img alt="The first page of the catalogue" src="img_en/24_apercu_catalogue.jpg"></p>
+<h3 id="exporting-the-collection-to-excel">Exporting the collection to Excel</h3>
+<ol>
+<li>Click <strong>File</strong>, then <strong>Export the collection to Excel</strong>.</li>
+<li>Spira offers to put the file in your <strong>Documents</strong>. Click <strong>Save</strong>.</li>
+<li>A message confirms the export. Click <strong>Open</strong> to see the file.</li>
+</ol>
+<p><img alt="The end of export message" src="img_en/25_export.jpg"></p>
+<hr>
+<h2 id="the-tools-menu">The Tools menu</h2>
+<p><img alt="The Tools menu" src="img_en/20_menu_outils.jpg"></p>
+<h3 id="statistics">Statistics</h3>
+<p>An overview of your collection:</p>
+<ul>
+<li>the <strong>number</strong> of shells, families and species, and their <strong>value</strong>;</li>
+<li>each <strong>family</strong> with its number of shells, its estimated value and what you paid
+  (click a family to show it in the list);</li>
+<li>the <strong>map</strong> of all your shells;</li>
+<li>the <strong>most valuable</strong> ones, by estimated value or by price paid: choose with the
+  <strong>Estimated value</strong> and <strong>Price paid</strong> buttons (click a shell to see its record, see below);</li>
+<li>what is still <strong>to complete</strong> in your records (see below).</li>
+</ul>
+<p><img alt="The statistics window" src="img_en/21_statistiques.jpg"></p>
+<p><strong>Seeing the record of a valuable shell</strong></p>
+<ol>
+<li>In <strong>Most valuable</strong>, click a shell.</li>
+<li>Its record opens in a small window, over the statistics.
+   Click the photo to see it full size.</li>
+<li>Click <strong>Close</strong> to go back to the statistics,
+   or <strong>Show in the collection</strong> to find it in the list.</li>
+</ol>
+<p><img alt="The record of a shell in a small window" src="img_en/21b_fiche_popup.jpg"></p>
+<p><strong>Completing incomplete records</strong></p>
+<p>In <strong>Records to complete</strong>, each row shows how many records have this information.
+When some are missing, the row ends with <strong>See … ›</strong>.</p>
+<ol>
+<li>Click a row, for example <strong>Storage</strong>.</li>
+<li>The list now only shows the records <strong>without storage</strong>. An orange banner reminds you <strong>(1)</strong>.
+   The first record <strong>(2)</strong> is already chosen.</li>
+<li>Click <strong>Edit</strong> <strong>(3)</strong>, fill in the box, then click <strong>Save</strong>.</li>
+<li>The completed record leaves the list. Go on to the next one.</li>
+</ol>
+<p><img alt="The list of records without storage, ready to be completed" src="img_en/21c_completer.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">When everything is complete</p>
+<p>The banner shows "Well done! There is no record without storage left."
+Click <strong>Clear</strong> to see the whole collection again.</p>
+</div>
+<h3 id="advanced-search">Advanced search</h3>
+<p>To search on <strong>all</strong> the information of a record.</p>
+<ol>
+<li>Click <strong>Tools</strong>, then <strong>Advanced search</strong>.</li>
+<li>Fill in one or more boxes. Capital letters and accents do not matter.</li>
+<li>The number of shells found is shown as you type.</li>
+<li>Click <strong>Show in the collection</strong>.</li>
+</ol>
+<p><img alt="Advanced search: locality &quot;mauritius&quot; and estimated value over 20" src="img_en/22_recherche_avancee.jpg"></p>
+<div class="admonition note">
+<p class="admonition-title">For prices</p>
+<p>Type <strong>&gt;100</strong> for "more than 100", <strong>&lt;20</strong> for "less than 20",
+or <strong>10-50</strong> for "between 10 and 50".</p>
+</div>
+<p>While the search is active, an <strong>orange banner</strong> reminds you <strong>(1)</strong> above the list.
+To see the whole collection again, click <strong>Clear</strong> <strong>(2)</strong>.</p>
+<p><img alt="The advanced search banner and the Clear button" src="img_en/23_recherche_bandeau.jpg"></p>
+<h3 id="restore-a-backup">Restore a backup</h3>
+<p>See <a href="#your-data-is-protected">Your data is protected</a>.</p>
+<hr>
+<h2 id="the-settings-menu">The Settings menu</h2>
+<h3 id="changing-the-language">Changing the language</h3>
+<p>Spira can be used in <strong>English</strong> or in <strong>French</strong>.</p>
+<ol>
+<li>Click <strong>Settings</strong> <strong>(1)</strong>, then <strong>Language</strong> <strong>(2)</strong>.</li>
+<li>Choose <strong>English</strong> or <strong>Français</strong> <strong>(3)</strong>.</li>
+<li>Spira asks whether to restart now: click <strong>Restart now</strong>.
+   If you click <strong>Later</strong>, the new language is used the next time you open Spira.</li>
+</ol>
+<p><img alt="The Settings menu and the language choice" src="img_en/27_menu_parametres.jpg"></p>
+<div class="admonition note">
+<p class="admonition-title">Good to know</p>
+<p>Spira remembers your choice: it opens in the same language next time.
+This manual also opens in the language you chose (<strong>Help</strong> button or <strong>F1</strong> key).</p>
+</div>
+<h3 id="changing-the-currency">Changing the currency</h3>
+<p>Prices are in euros (<strong>€</strong>) unless you choose another currency.</p>
+<ol>
+<li>Click <strong>Settings</strong> <strong>(1)</strong>, then <strong>Currency</strong> <strong>(2)</strong>.</li>
+<li>Choose <strong>Euro (€)</strong>, <strong>Pound sterling (£)</strong>, <strong>Dollar ($)</strong> or <strong>Swiss franc (CHF)</strong> <strong>(3)</strong>.
+   For another currency, click <strong>Other…</strong> and type its symbol or code, for example <strong>¥</strong> or <strong>JPY</strong>.</li>
+</ol>
+<p><img alt="The Settings menu and the currency choice" src="img_en/28_menu_devise.jpg"></p>
+<p>The change is immediate: no need to restart Spira.</p>
+<div class="admonition note">
+<p class="admonition-title">Good to know</p>
+<p>Spira reads the price even if you write the currency in the box: <strong>20 £</strong>, <strong>£20</strong> or <strong>20 GBP</strong>.
+A price written in another currency (for example <strong>20 €</strong> when the currency is the pound)
+is not added to the totals in the statistics.</p>
+</div>
+<hr>
+<h2 id="your-data-is-protected">Your data is protected</h2>
+<p>Spira makes <strong>copies of your collection</strong> on its own:</p>
+<ul>
+<li>each time you <strong>open</strong> Spira (the last 5 copies are kept);</li>
+<li>just <strong>before each delete</strong>.</li>
+</ul>
+<h3 id="putting-back-an-old-version-of-the-collection">Putting back an old version of the collection</h3>
+<ol>
+<li>Click <strong>Tools</strong>, then <strong>Restore a backup</strong>.</li>
+<li>Choose a copy in the list. The <strong>date</strong> and the <strong>number of shells</strong> help you choose.</li>
+<li>Click <strong>Restore</strong>, then confirm.</li>
+</ol>
+<p><img alt="The list of backups" src="img_en/26_restaurer.jpg"></p>
+<div class="admonition tip">
+<p class="admonition-title">No risk</p>
+<p>Before restoring, Spira keeps a copy of your current collection.
+If you chose the wrong copy, start again and choose the one
+marked <strong>"Before a restore"</strong>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Where are these copies?</p>
+<p>Click <strong>Tools</strong>, then <strong>Open the backups folder</strong>.
+This is useful if someone helps you copy them to a USB stick.</p>
+</div>
+<hr>
+<h2 id="frequently-asked-questions">Frequently asked questions</h2>
+<dl>
+<dt><strong>The list is almost empty, where are my shells?</strong></dt>
+<dd>A search is probably active. Clear the <strong>Family</strong> and <strong>Species</strong> boxes,
+  or click <strong>Clear</strong> in the orange banner.</dd>
+<dt><strong>The boxes are grey, I cannot type in them.</strong></dt>
+<dd>Click <strong>Edit</strong> first.</dd>
+<dt><strong>Spira will not save a new shell.</strong></dt>
+<dd>Check that <strong>Family</strong> and <strong>Species</strong> are filled in, and that a <strong>photo</strong> has been chosen.</dd>
+<dt><strong>The map is zoomed in too much.</strong></dt>
+<dd>Double-click it to see the whole world again.</dd>
+<dt><strong>"Check name" says it cannot reach WoRMS.</strong></dt>
+<dd>The computer is not connected to the internet, or the WoRMS website is temporarily
+  unavailable. Try again later: your record has not been changed.</dd>
+<dt><strong>I deleted a shell by mistake.</strong></dt>
+<dd>Click <strong>Undo delete</strong> at the bottom right straight away.
+  Later on, use <strong>Tools › Restore a backup</strong>.</dd>
+<dt><strong>Spira is in French, how do I get English?</strong></dt>
+<dd>Click <strong>Paramètres</strong>, then <strong>Langue</strong>, and choose <strong>English</strong>.</dd>
+<dt><strong>How do I make the text of this manual bigger?</strong></dt>
+<dd>Hold down the <strong>Ctrl</strong> key and turn the mouse wheel.</dd>
+</dl>
+  </main>
+</div>
+<a class="top" href="#haut">&uarr; Contents</a>
+<script>
+// Highlight, in the table of contents, the section being read
+(function () {
+  var links = {};
+  document.querySelectorAll(".sidebar a[href^='#']").forEach(function (a) {
+    links[a.getAttribute("href").slice(1)] = a;
+  });
+  var headings = Array.prototype.filter.call(document.querySelectorAll("main h2[id], main h3[id]"),
+                                             function (h) { return links[h.id]; });
+  var current = null;
+  function update() {
+    var found = headings.length ? headings[0] : null;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].getBoundingClientRect().top <= 140) { found = headings[i]; } else { break; }
+    }
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4 && headings.length) {
+      found = headings[headings.length - 1];        // bottom of the page: last section
+    }
+    if (!found || found === current) { return; }
+    current = found;
+    document.querySelectorAll(".sidebar li.active, .sidebar li.open").forEach(function (li) {
+      li.classList.remove("active", "open");
+    });
+    var item = links[found.id].parentElement;
+    item.classList.add("active");
+    var section = item.parentElement.closest("li");      // h3: its h2 is active and open too
+    (section || item).classList.add("active", "open");
+    links[found.id].scrollIntoView({ block: "nearest" });
+  }
+  var waiting = false;
+  window.addEventListener("scroll", function () {
+    if (!waiting) { waiting = true; requestAnimationFrame(function () { waiting = false; update(); }); }
+  });
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>
+</body>
+</html>

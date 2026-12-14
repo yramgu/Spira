@@ -42,6 +42,7 @@ from PyQt5.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QL
                              QListWidgetItem, QPushButton, QVBoxLayout)
 
 import theme
+from i18n import tr
 
 #--------------------------------------------------------------------------------------------
 #                                   Web service
@@ -70,7 +71,7 @@ def _get(path, params, deadline):
     """
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise WormsError("WoRMS met trop de temps à répondre. Réessayez plus tard.")
+        raise WormsError(tr("WoRMS met trop de temps à répondre. Réessayez plus tard."))
     url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
@@ -80,24 +81,24 @@ def _get(path, params, deadline):
             body = response.read()
     except urllib.error.HTTPError as error:
         logger.warning("WoRMS HTTP error %s for %s", error.code, url)
-        raise WormsError(f"WoRMS a répondu par une erreur ({error.code}). Réessayez plus tard.")
+        raise WormsError(tr("WoRMS a répondu par une erreur ({code}). Réessayez plus tard.", code=error.code))
     except urllib.error.URLError as error:
         logger.warning("WoRMS unreachable: %s", error.reason)
         if isinstance(error.reason, (socket.timeout, TimeoutError)):
-            raise WormsError("WoRMS ne répond pas. Réessayez plus tard.")
-        raise WormsError("Impossible de joindre WoRMS.\nVérifiez que l'ordinateur est connecté à internet.")
+            raise WormsError(tr("WoRMS ne répond pas. Réessayez plus tard."))
+        raise WormsError(tr("Impossible de joindre WoRMS.\nVérifiez que l'ordinateur est connecté à internet."))
     except (socket.timeout, TimeoutError):
         logger.warning("WoRMS timeout for %s", url)
-        raise WormsError("WoRMS ne répond pas. Réessayez plus tard.")
+        raise WormsError(tr("WoRMS ne répond pas. Réessayez plus tard."))
     except (OSError, http.client.HTTPException) as error:      # connection reset, SSL, ...
         logger.warning("WoRMS connection failed: %s", error)
-        raise WormsError("La connexion à WoRMS a échoué. Réessayez plus tard.")
+        raise WormsError(tr("La connexion à WoRMS a échoué. Réessayez plus tard."))
     if not body.strip():
         return []
     try:
         return json.loads(body.decode("utf-8"))
     except ValueError:
-        raise WormsError("La réponse de WoRMS est illisible. Réessayez plus tard.")
+        raise WormsError(tr("La réponse de WoRMS est illisible. Réessayez plus tard."))
 
 
 def epithets(name):
@@ -120,6 +121,7 @@ class Candidate:
     note: str                   # how it relates to what was typed
     family_match: bool = False
     exact: bool = True          # spelling matched exactly
+    accepted: bool = False      # what was typed is the accepted name (not an old one)
 
     @property
     def url(self):
@@ -171,7 +173,7 @@ def lookup(famille, espece):
     famille, espece = (famille or "").strip(), (espece or "").strip()
     words = espece.split()
     if not words:
-        raise WormsError("Écrivez d'abord le nom de l'espèce.")
+        raise WormsError(tr("Écrivez d'abord le nom de l'espèce."))
     deadline = time.monotonic() + DEADLINE
     result = Result(famille=famille, espece=espece)
 
@@ -195,8 +197,7 @@ def lookup(famille, espece):
         groups.setdefault(accepted_id, []).append(record)
     for accepted_id, group in list(groups.items())[:MAX_CANDIDATES * 2]:
         result.candidates.append(_candidate(accepted_id, group, family, deadline))
-    result.candidates.sort(key=lambda c: (not c.family_match, not c.note.startswith("Nom accepté"),
-                                          not c.exact, c.name))
+    result.candidates.sort(key=lambda c: (not c.family_match, not c.accepted, not c.exact, c.name))
     del result.candidates[MAX_CANDIDATES:]
     return result
 
@@ -219,13 +220,14 @@ def _candidate(accepted_id, group, family, deadline):
     exact = all((r.get("match_type") or "exact") == "exact" for r in group)
     direct = any(r.get("AphiaID") == accepted_id for r in group)
     if direct:
-        note = "Nom accepté" + ("" if exact else " (orthographe corrigée)")
+        note = tr("Nom accepté") + ("" if exact else tr(" (orthographe corrigée)"))
     else:
         old = first.get("scientificname") or ""
         reason = (first.get("unacceptreason") or first.get("status") or "").strip()
-        note = f"Nom actuel de « {old} »" + (f" ({reason})" if reason else "")
+        note = tr("Nom actuel de « {old} »", old=old) + (f" ({reason})" if reason else "")
     return Candidate(aphia_id=int(accepted_id), name=name, authority=authority, family=family_name,
-                     note=note, family_match=bool(family) and family_name.casefold() == family, exact=exact)
+                     note=note, family_match=bool(family) and family_name.casefold() == family, exact=exact,
+                     accepted=direct)
 
 
 def proposed_values(candidate, with_genus):
@@ -266,7 +268,7 @@ class WormsLookup(QObject):
         except Exception:                                   # never let the thread crash silently
             logger.exception("WoRMS lookup failed")
             result = Result(famille=famille, espece=espece,
-                            error="La vérification du nom a échoué. Réessayez plus tard.")
+                            error=tr("La vérification du nom a échoué. Réessayez plus tard."))
         try:
             self.finished.emit(request_id, result)
         except RuntimeError:                                # window closed meanwhile
@@ -276,9 +278,13 @@ class WormsLookup(QObject):
 #                                   Dialog
 #--------------------------------------------------------------------------------------------
 
-FIELD_LABELS = {"Famille": "Famille", "Espece": "Espèce", "Auteur": "Auteur"}
+FIELD_LABELS = {"Famille": "Famille", "Espece": "Espèce", "Auteur": "Auteur"}     # translated when shown
 
-DIALOG_STYLE = f"""
+def dialog_style():
+    """
+    Stylesheet of the dialog, in the colours of the current theme
+    """
+    return f"""
 QDialog#wormsDialog {{ background: {theme.SURFACE}; }}
 QLabel#wormsTitle {{ font-size: 15pt; font-weight: 700; }}
 QLabel#wormsName {{ font-size: 13pt; font-weight: 600; font-style: italic; }}
@@ -301,24 +307,24 @@ class WormsDialog(QDialog):
         self.current = current              # {"Famille": ..., "Espece": ..., "Auteur": ...}
         self.checks = {}
         self.setObjectName("wormsDialog")
-        self.setWindowTitle("Vérifier le nom")
-        self.setStyleSheet(DIALOG_STYLE)
+        self.setWindowTitle(tr("Vérifier le nom"))
+        self.setStyleSheet(dialog_style())
         self.setMinimumWidth(560)
 
         box = QVBoxLayout(self)
         box.setContentsMargins(24, 22, 24, 20)
         box.setSpacing(12)
-        title = QLabel("Vérifier le nom avec WoRMS")
+        title = QLabel(tr("Vérifier le nom avec WoRMS"))
         title.setObjectName("wormsTitle")
         box.addWidget(title)
-        searched = f"« {result.espece} »" + (f" ({result.famille})" if result.famille else "")
-        intro = QLabel(f"Recherche de {searched} dans le registre mondial des espèces marines.")
+        intro = QLabel(tr("Recherche de « {espece} »{famille} dans le registre mondial des espèces marines.",
+                          espece=result.espece, famille=f" ({result.famille})" if result.famille else ""))
         intro.setProperty("role", "muted")
         intro.setWordWrap(True)
         box.addWidget(intro)
 
         if len(result.candidates) > 1:
-            choose = QLabel("Plusieurs espèces correspondent. Choisissez la bonne :")
+            choose = QLabel(tr("Plusieurs espèces correspondent. Choisissez la bonne :"))
             box.addWidget(choose)
             self.list = QListWidget()
             self.list.setWordWrap(True)
@@ -347,10 +353,10 @@ class WormsDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        close = theme._button(QPushButton(), "Fermer")
+        close = theme._button(QPushButton(), tr("Fermer"))
         close.clicked.connect(self.reject)
         buttons.addWidget(close)
-        self.btn_apply = theme._button(QPushButton(), "Mettre à jour la fiche", "check", "primary")
+        self.btn_apply = theme._button(QPushButton(), tr("Mettre à jour la fiche"), "check", "primary")
         self.btn_apply.clicked.connect(self.accept)
         buttons.addWidget(self.btn_apply)
         box.addLayout(buttons)
@@ -391,15 +397,16 @@ class WormsDialog(QDialog):
             old = (self.current.get(key) or "").strip()
             if not value or value == old:
                 continue
-            check = QCheckBox(f"{FIELD_LABELS[key]} :  {old or '(vide)'}  →  {value}")
+            check = QCheckBox(tr("{label} :  {old}  →  {value}", label=tr(FIELD_LABELS[key]),
+                                 old=old or tr("(vide)"), value=value))
             check.setChecked(True)
             check.toggled.connect(self._update_apply)
             self.changes_box.addWidget(check)
             self.checks[key] = (check, value)
-        self.changes_title.setText("À mettre à jour dans la fiche :" if self.checks
-                                   else "La fiche correspond déjà à ce nom.")
+        self.changes_title.setText(tr("À mettre à jour dans la fiche :") if self.checks
+                                   else tr("La fiche correspond déjà à ce nom."))
         self.link.setText(f'<a href="{candidate.url}" style="color:{theme.ACCENT};">'
-                          f'Voir cette espèce sur le site de WoRMS</a>')
+                          f'{tr("Voir cette espèce sur le site de WoRMS")}</a>')
         self._update_apply()
 
     def _update_apply(self, *args):

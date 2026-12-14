@@ -16,7 +16,7 @@ Le sujet que vous êtes en train de lire y est surligné en orange.
 2. **La fiche** du coquillage choisi : son nom et tous ses détails.
 3. **La photo** du coquillage.
 4. **La carte** : l'endroit où il a été trouvé.
-5. **Les menus** Fichier, Outils et À propos.
+5. **Les menus** Fichier, Outils, Paramètres et À propos.
 6. **Le bouton Aide** : il ouvre ce manuel.
 
 ![Le bouton Aide, en haut à droite](img/02_bouton_aide.jpg)
@@ -269,9 +269,11 @@ Imprime la liste de toute votre collection, rangée par famille, avec une petite
 Une vue d'ensemble de votre collection :
 
 - le **nombre** de coquillages, de familles et d'espèces, et leur **valeur** ;
-- chaque **famille** avec son nombre de coquillages (cliquez sur une famille pour l'afficher dans la liste) ;
+- chaque **famille** avec son nombre de coquillages, sa valeur estimée et ce que vous avez payé
+  (cliquez sur une famille pour l'afficher dans la liste) ;
 - la **carte** de tous vos coquillages ;
-- les **plus précieux** (cliquez sur l'un d'eux pour voir sa fiche, voir ci-dessous) ;
+- les **plus précieux**, selon la valeur estimée ou le prix acheté : choisissez avec les boutons
+  **Valeur estimée** et **Prix acheté** (cliquez sur un coquillage pour voir sa fiche, voir ci-dessous) ;
 - ce qu'il reste **à compléter** dans vos fiches (voir ci-dessous).
 
 ![La fenêtre des statistiques](img/21_statistiques.jpg)
@@ -312,7 +314,7 @@ Pour chercher sur **toutes** les informations d'une fiche.
 3. Le nombre de coquillages trouvés s'affiche au fur et à mesure.
 4. Cliquez sur **Afficher dans la collection**.
 
-![La recherche avancée : localité « maurice » et prix estimé de plus de 20](img/22_recherche_avancee.jpg)
+![La recherche avancée : localité « maurice » et valeur estimée de plus de 20](img/22_recherche_avancee.jpg)
 
 !!! note "Pour les prix"
     Tapez **>100** pour « plus de 100 », **<20** pour « moins de 20 »,
@@ -326,6 +328,42 @@ Pour revoir toute la collection, cliquez sur **Effacer** **(2)**.
 ### Restaurer une sauvegarde
 
 Voir [Vos données sont protégées](#vos-donnees-sont-protegees).
+
+---
+
+## Le menu Paramètres
+
+### Changer de langue
+
+Spira s'utilise en **français** ou en **anglais**.
+
+1. Cliquez sur **Paramètres** **(1)**, puis sur **Langue** **(2)**.
+2. Choisissez **Français** ou **English** **(3)**.
+3. Spira demande s'il faut redémarrer maintenant : cliquez sur **Redémarrer maintenant**.
+   Si vous cliquez sur **Plus tard**, la nouvelle langue sera utilisée à la prochaine ouverture de Spira.
+
+![Le menu Paramètres et le choix de la langue](img/27_menu_parametres.jpg)
+
+!!! note "Bon à savoir"
+    Spira retient votre choix : il s'ouvre dans la même langue la fois suivante.
+    Ce manuel s'ouvre aussi dans la langue choisie (bouton **Aide** ou touche **F1**).
+
+### Changer de devise
+
+Les prix sont en euros (**€**), sauf si vous choisissez une autre devise.
+
+1. Cliquez sur **Paramètres** **(1)**, puis sur **Devise** **(2)**.
+2. Choisissez **Euro (€)**, **Livre sterling (£)**, **Dollar ($)** ou **Franc suisse (CHF)** **(3)**.
+   Pour une autre devise, cliquez sur **Autre…** et tapez son symbole ou son code, par exemple **¥** ou **JPY**.
+
+![Le menu Paramètres et le choix de la devise](img/28_menu_devise.jpg)
+
+Le changement est immédiat : inutile de redémarrer Spira.
+
+!!! note "Bon à savoir"
+    Spira lit le prix même si vous écrivez la devise dans la case : **20 €**, **€20** ou **20 EUR**.
+    Un prix écrit dans une autre devise (par exemple **20 £** quand la devise est l'euro)
+    n'est pas compté dans les totaux des statistiques.
 
 ---
 
@@ -377,6 +415,9 @@ Spira fait des **copies de votre collection** tout seul :
 **J'ai supprimé un coquillage par erreur.**
 : Cliquez tout de suite sur **Annuler la suppression**, en bas à droite.
   Plus tard, utilisez **Outils › Restaurer une sauvegarde**.
+
+**Spira est en anglais, comment le remettre en français ?**
+: Cliquez sur **Settings**, puis sur **Language**, et choisissez **Français**.
 
 **Comment agrandir le texte de ce manuel ?**
 : Gardez la touche **Ctrl** enfoncée et tournez la molette de la souris.

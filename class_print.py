@@ -25,19 +25,20 @@ from PyQt5.QtPrintSupport import QPrinter, QPrintPreviewDialog
 
 import geo
 import theme
+from i18n import tr, trn
 from class_viewer import pixmap_from_bytes
 
 #--------------------------------------------------------------------------------------------
 #
 #--------------------------------------------------------------------------------------------
 
-# (label, db column) printed under the photo
+# (label, db column) printed under the photo; labels in French, translated when printed
 SHEET_FIELDS = [
     ("Auteur",      "Auteur"),
     ("Localité",    "Localite"),
     ("Stockage",    "Stockage"),
     ("Taille",      "Taille"),
-    ("Prix estimé", "Prix_est"),
+    ("Valeur estimée", "Prix_est"),
     ("Prix acheté", "Prix_rel"),
     ("Commentaire", "Commentaire"),
 ]
@@ -123,8 +124,8 @@ def build_sheet(data, raw_image=None, map_image=None, raw_image2=None):
     # Labels and values at the same size, labels told apart by their colour and background
     def cells(label, column, span=1):
         value = _text(data[column] if column in data else None)
-        return (f'<td width="17%" valign="middle" bgcolor="{theme.SURFACE_ALT}" '
-                f'style="color:{theme.MUTED}; font-size:{DETAILS_PT}pt;">{label}</td>'
+        return (f'<td width="17%" valign="middle" bgcolor="{theme.PAPER.SURFACE_ALT}" '
+                f'style="color:{theme.PAPER.MUTED}; font-size:{DETAILS_PT}pt;">{tr(label)}</td>'
                 f'<td width="33%" valign="middle" colspan="{span}" style="font-size:{DETAILS_PT}pt;">{value}</td>')
     pairs = [field for field in SHEET_FIELDS if field[1] != "Commentaire"]
     rows = "".join(f'<tr>{cells(*pairs[k])}{cells(*pairs[k + 1]) if k + 1 < len(pairs) else "<td></td><td></td>"}</tr>'
@@ -132,7 +133,7 @@ def build_sheet(data, raw_image=None, map_image=None, raw_image2=None):
     rows += f'<tr>{cells("Commentaire", "Commentaire", span=3)}</tr>'
     # (the border as a style, not border="1", or Qt draws doubled cell borders)
     details_html = (f'<table width="100%" cellspacing="0" cellpadding="6" style="margin-top:6px; '
-                    f'border-collapse:collapse; border-width:1px; border-style:solid; border-color:{theme.BORDER_STRONG};">'
+                    f'border-collapse:collapse; border-width:1px; border-style:solid; border-color:{theme.PAPER.BORDER_STRONG};">'
                     f'{rows}</table>')
 
     map_html = ""
@@ -142,20 +143,20 @@ def build_sheet(data, raw_image=None, map_image=None, raw_image2=None):
         lat = data["lat"] if "lat" in data else None
         coords = f" · {geo.format_lonlat(float(lon), float(lat))}" if geo.is_valid(lon, lat) else ""
         map_html = (
-            f'<p style="color:{theme.MUTED}; font-size:9pt; margin-top:18px; margin-bottom:6px;">LOCALISATION{coords}</p>'
+            f'<p style="color:{theme.PAPER.MUTED}; font-size:9pt; margin-top:18px; margin-bottom:6px;">{tr("LOCALISATION")}{coords}</p>'
             f'<p align="center" style="margin:0;"><img src="{MAP_URL.toString()}" width="{width}" height="{height}"></p>')
 
     document.setHtml(f"""
-    <html><body style="font-family:'{theme.FONT_FAMILY}'; font-size:11pt; color:{theme.INK};">
-      <p style="color:{theme.MUTED}; font-size:9pt;">SPIRA</p>
-      <p style="color:{theme.ACCENT}; font-size:10pt; font-weight:600; margin-top:12px; margin-bottom:0;">
+    <html><body style="font-family:'{theme.FONT_FAMILY}'; font-size:11pt; color:{theme.PAPER.INK};">
+      <p style="color:{theme.PAPER.MUTED}; font-size:9pt;">SPIRA</p>
+      <p style="color:{theme.PAPER.ACCENT}; font-size:10pt; font-weight:600; margin-top:12px; margin-bottom:0;">
         {_text(data["Famille"]).upper()}</p>
       <p style="font-size:24pt; font-weight:600; margin-top:0;"><i>{_text(data["Espece"])}</i>
-        <span style="font-size:12pt; font-weight:400; color:{theme.MUTED};">&nbsp;&nbsp;Variante {_text(data["Variante"])}</span></p>
+        <span style="font-size:12pt; font-weight:400; color:{theme.PAPER.MUTED};">&nbsp;&nbsp;{tr("Variante {variante}", variante=_text(data["Variante"]))}</span></p>
       {photo_html}
       {details_html}
       {map_html}
-      <p style="color:{theme.MUTED}; font-size:8pt; margin-top:24px;">Imprimé le {datetime.now():%d/%m/%Y}</p>
+      <p style="color:{theme.PAPER.MUTED}; font-size:8pt; margin-top:24px;">{tr("Imprimé le {date}", date=f"{datetime.now():%d/%m/%Y}")}</p>
     </body></html>""")
     return document
 
@@ -179,7 +180,7 @@ class Catalogue():
     Drawn page by page (not HTML) so a row is never split across two pages and a family
     that continues on a new page repeats its heading. Has print_(printer) like QTextDocument.
     """
-    # columns: (title, width fraction, db key)
+    # columns: (title, width fraction, db key); titles in French, translated when printed
     COLUMNS = [("", 0.15, None), ("ESPÈCE", 0.27, "Espece"), ("LOCALITÉ", 0.27, "Localite"),
                ("STOCKAGE", 0.14, "Stockage"), ("TAILLE", 0.08, "Taille"), ("PRIX EST.", 0.09, "Prix_est")]
     THUMB_W, THUMB_H = 64, 48        # points
@@ -200,8 +201,8 @@ class Catalogue():
 
     def subtitle(self):
         count, families = len(self.rows), len(self.families)
-        return (f"{count} coquillage{'s' if count > 1 else ''} · {families} famille{'s' if families > 1 else ''}"
-                f" · imprimé le {datetime.now():%d/%m/%Y}")
+        return (f"{trn(count, '{n} coquillage', '{n} coquillages')} · {trn(families, '{n} famille', '{n} familles')}"
+                f" · {tr('imprimé le {date}', date=f'{datetime.now():%d/%m/%Y}')}")
 
     @staticmethod
     def cell_text(row, key):
@@ -214,9 +215,9 @@ class Catalogue():
         """
         Text content (used by tests and for a quick check)
         """
-        lines = ["SPIRA", "Catalogue de la collection", self.subtitle()]
+        lines = ["SPIRA", tr("Catalogue de la collection"), self.subtitle()]
         if self.note:
-            lines.append(f"Sélection : {self.note}")
+            lines.append(tr("Sélection : {note}", note=self.note))
         for name, members in self.families:
             lines.append(f"{name.upper()} · {len(members)}")
             for row in members:
@@ -305,48 +306,48 @@ class Catalogue():
                     self._paint_title(painter, fonts, unit, width, y)
                 elif kind == "family":
                     name, count, continued = payload
-                    painter.setFont(fonts["family"][0]); painter.setPen(QColor(theme.ACCENT))
-                    label = name.upper() + ("  (suite)" if continued else "")
+                    painter.setFont(fonts["family"][0]); painter.setPen(QColor(theme.PAPER.ACCENT))
+                    label = name.upper() + (tr("  (suite)") if continued else "")
                     painter.drawText(QRectF(0, y + 6 * unit, width, family_h), Qt.AlignLeft | Qt.AlignTop, label)
                     offset = fonts["family"][1].horizontalAdvance(label + "  ")
-                    painter.setFont(fonts["subtitle"][0]); painter.setPen(QColor(theme.MUTED))
+                    painter.setFont(fonts["subtitle"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
                     painter.drawText(QRectF(offset, y + 7 * unit, width - offset, family_h), Qt.AlignLeft | Qt.AlignTop,
                                      f"· {count}")
                 elif kind == "header":
-                    painter.setFont(fonts["head"][0]); painter.setPen(QColor(theme.MUTED))
+                    painter.setFont(fonts["head"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
                     for (title, _, key), (cx, cw) in zip(self.COLUMNS, col_x):
                         align = Qt.AlignRight if key == "Prix_est" else Qt.AlignLeft
-                        painter.drawText(QRectF(cx + pad, y, cw - 2 * pad, header_h), align | Qt.AlignVCenter, title)
-                    painter.setPen(QPen(QColor(theme.BORDER), 0.7 * unit))
+                        painter.drawText(QRectF(cx + pad, y, cw - 2 * pad, header_h), align | Qt.AlignVCenter, tr(title))
+                    painter.setPen(QPen(QColor(theme.PAPER.BORDER), 0.7 * unit))
                     painter.drawLine(QPointF(0, y + header_h), QPointF(width, y + header_h))
                 else:
                     self._paint_row(painter, fonts, unit, width, col_x, pad, y, *payload)
             # footer
-            painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.MUTED))
+            painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
             painter.drawText(QRectF(0, bottom - footer_h, width, footer_h), Qt.AlignLeft | Qt.AlignBottom,
-                             "Spira · Catalogue de la collection")
+                             "Spira · " + tr("Catalogue de la collection"))
             painter.drawText(QRectF(0, bottom - footer_h, width, footer_h), Qt.AlignRight | Qt.AlignBottom,
-                             f"page {number} / {len(pages)}")
+                             tr("page {number} / {total}", number=number, total=len(pages)))
             painter.restore()
 
     def _paint_title(self, painter, fonts, unit, width, y):
-        painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.MUTED))
+        painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
         painter.drawText(QRectF(0, y, width, 20 * unit), Qt.AlignLeft | Qt.AlignTop, "SPIRA")
         y += fonts["small"][1].height() + 4 * unit
-        painter.setFont(fonts["title"][0]); painter.setPen(QColor(theme.INK))
-        painter.drawText(QRectF(0, y, width, 40 * unit), Qt.AlignLeft | Qt.AlignTop, "Catalogue de la collection")
+        painter.setFont(fonts["title"][0]); painter.setPen(QColor(theme.PAPER.INK))
+        painter.drawText(QRectF(0, y, width, 40 * unit), Qt.AlignLeft | Qt.AlignTop, tr("Catalogue de la collection"))
         y += fonts["title"][1].height()
-        painter.setFont(fonts["subtitle"][0]); painter.setPen(QColor(theme.MUTED))
+        painter.setFont(fonts["subtitle"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
         painter.drawText(QRectF(0, y, width, 20 * unit), Qt.AlignLeft | Qt.AlignTop, self.subtitle())
         if self.note:
             y += fonts["subtitle"][1].height() + 2 * unit
-            painter.setPen(QColor(theme.INK_SOFT))
+            painter.setPen(QColor(theme.PAPER.INK_SOFT))
             painter.drawText(QRectF(0, y, width, 40 * unit), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
-                             f"Sélection : {self.note}")
+                             tr("Sélection : {note}", note=self.note))
 
     def _paint_row(self, painter, fonts, unit, width, col_x, pad, y, row, height, index):
         if index % 2:
-            painter.fillRect(QRectF(0, y, width, height), QColor(theme.SURFACE_ALT))
+            painter.fillRect(QRectF(0, y, width, height), QColor(theme.PAPER.SURFACE_ALT))
         # photo
         image = self.thumbnails.get(int(row["Id"]))
         cx, cw = col_x[0]
@@ -355,17 +356,17 @@ class Catalogue():
             w, h = image.width() * scale, image.height() * scale
             painter.drawImage(QRectF(cx + pad, y + pad, w, h), image)
         else:
-            painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.DISABLED_TEXT))
+            painter.setFont(fonts["small"][0]); painter.setPen(QColor(theme.PAPER.DISABLED_TEXT))
             painter.drawText(QRectF(cx + pad, y + pad, cw - 2 * pad, self.THUMB_H * unit),
-                             Qt.AlignLeft | Qt.AlignVCenter, "sans photo")
+                             Qt.AlignLeft | Qt.AlignVCenter, tr("sans photo"))
         # species (italic) + variant, author underneath
         cx, cw = col_x[1]
-        painter.setFont(fonts["italic"][0]); painter.setPen(QColor(theme.INK))
+        painter.setFont(fonts["italic"][0]); painter.setPen(QColor(theme.PAPER.INK))
         species = _plain(row.get("Espece"))
         rect = QRectF(cx + pad, y + pad, cw - 2 * pad, height)
         painter.drawText(rect, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, species)
         used = fonts["italic"][1].boundingRect(rect, Qt.AlignLeft | Qt.TextWordWrap, species)
-        painter.setFont(fonts["body"][0]); painter.setPen(QColor(theme.MUTED))
+        painter.setFont(fonts["body"][0]); painter.setPen(QColor(theme.PAPER.MUTED))
         variant = f"var. {_plain(row.get('Variante'))}"
         line_y = used.bottom()
         if used.width() + fonts["body"][1].horizontalAdvance("  " + variant) < cw - 2 * pad:
@@ -379,7 +380,7 @@ class Catalogue():
             painter.setFont(fonts["small"][0])
             painter.drawText(QRectF(cx + pad, line_y + 2 * unit, cw - 2 * pad, height), Qt.AlignLeft | Qt.AlignTop, auteur)
         # other columns
-        painter.setFont(fonts["body"][0]); painter.setPen(QColor(theme.INK))
+        painter.setFont(fonts["body"][0]); painter.setPen(QColor(theme.PAPER.INK))
         for (title, _, key), (cx, cw) in list(zip(self.COLUMNS, col_x))[2:]:
             align = Qt.AlignRight if key == "Prix_est" else Qt.AlignLeft
             painter.drawText(QRectF(cx + pad, y + pad, cw - 2 * pad, height - 2 * pad),
@@ -423,7 +424,7 @@ def print_preview(document, parent=None):
     """
     printer = make_printer()
     preview = QPrintPreviewDialog(printer, parent)
-    preview.setWindowTitle("Aperçu avant impression")
+    preview.setWindowTitle(tr("Aperçu avant impression"))
     preview.paintRequested.connect(lambda printer: _print(document, printer))
     preview.setWindowState(Qt.WindowMaximized)
     return preview.exec_()

@@ -12,9 +12,9 @@ Each shell gets a record with its family, species, variant, author, locality, si
 - see collection statistics
 - back up and restore the database (a few automatic backups are also kept)
 
-The interface is in French, and the built-in user manual opens with the **Aide** button or **F1**.
+The interface is in English or French (**Settings > Language**; English by default, and the choice is remembered in `config/config.json`). The built-in user manual opens in the same language with the **Help** button or **F1**.
 
-![Spira main window](ui/manual/img/01_fenetre.jpg)
+![Spira main window](ui/manual/img_en/01_fenetre.jpg)
 
 ---
 
@@ -38,16 +38,17 @@ class_export.py           Excel export
 class_backup.py           List and restore database backups
 geo.py                    Map projection and coordinate helpers (no Qt)
 theme.py                  Palette, stylesheet, icons
+i18n.py                   Interface language: tr() and the English texts (the French text in the code is the key)
 testClass.py              Placeholder hook used by the main window for quick tests
 
-config/config.json        User settings (database file name, log level, ...)
+config/config.json        User settings (database file name, interface language, log level, ...)
 database/                 coquille_database.db (SQLite); automatic backups go to database/backups/
 ui/ui_coquillages.ui      Qt Designer file for the main window
 ui/ui_coquillages.py      Generated from the .ui file (do not edit by hand)
 ui/world_map.json         World map outlines (Natural Earth)
-ui/manual/                User manual: manuel.md (source), manuel.html (built), img/
-tools/build_manual.py     Builds ui/manual/manuel.html from manuel.md
-tools/manual_screenshots.py  Regenerates the manual screenshots on a demo collection
+ui/manual/                User manuals: manual_en.md + img_en/ (English), manuel.md + img/ (French); the .html pages are built
+tools/build_manual.py     Builds manual_en.html and manuel.html from their .md
+tools/manual_screenshots.py  Regenerates the manual screenshots on a demo collection, in each language
 tools/build_exe.py        Builds the Windows application into release/spira/
 divers/                   Sample shell photos
 ```
@@ -86,7 +87,9 @@ Run the app from the project folder:
 python spira.py
 ```
 
-The app opens the database named in `config/config.json` (`"db"`, looked up in `database/`). Logs are written to `debug.log`, which is overwritten at each start.
+The app opens the database named in `config/config.json` (`"db"`, looked up in `database/`). The interface language is `"language"` in the same file: `"en"` (default) or `"fr"`; **Settings > Language** changes it and offers to restart. The colour theme is `"theme"`: `"system"` (default, follows the Windows light/dark app mode), `"light"` or `"dark"`; **Settings > Theme** changes and saves it, and offers to restart. Printed sheets and catalogues always use the light colours. The currency of the prices is `"currency"`: any text, such as `"€"` (default), `"£"` or `"CHF"`; **Settings > Currency** changes and saves it, at once (no restart). It is shown in the statistics and read in the price fields (`"20 £"`, `"CHF 15"`, `"15 GBP"`). A price written in another currency can't be read and is left out of the totals. Logs are written to `debug.log`, which is overwritten at each start.
+
+To add or change an interface text, write it in French inside `tr("...")` (or `trn(n, singular, plural)`) and add its English version to `EN` in [i18n.py](i18n.py). A French text without English is shown in French and logged once as a warning.
 
 ### Common tasks
 
@@ -96,10 +99,10 @@ After editing the main window in Qt Designer, regenerate its Python code:
 pyuic5 -o ui/ui_coquillages.py ui/ui_coquillages.ui
 ```
 
-Rebuild the user manual:
+Rebuild the user manuals (English and French; keep the two .md files in step when you change one):
 
 ```bash
-python tools/manual_screenshots.py   # optional: refresh the screenshots
+python tools/manual_screenshots.py   # optional: refresh the screenshots (both languages; or add en / fr)
 python tools/build_manual.py
 ```
 

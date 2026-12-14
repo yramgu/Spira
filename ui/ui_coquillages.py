@@ -299,7 +299,7 @@ class Ui_MainWindow(object):
         self.label_7.setText(_translate("MainWindow", "Localité"))
         self.label_16.setText(_translate("MainWindow", "Stockage"))
         self.label_8.setText(_translate("MainWindow", "Taille"))
-        self.label_9.setText(_translate("MainWindow", "Prix estimé"))
+        self.label_9.setText(_translate("MainWindow", "Valeur estimée"))
         self.label_10.setText(_translate("MainWindow", "Prix acheté"))
         self.btn_save.setText(_translate("MainWindow", "Sauver"))
         self.label_11.setText(_translate("MainWindow", "Commentaire"))

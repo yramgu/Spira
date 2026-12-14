@@ -21,19 +21,20 @@ from PyQt5.QtWidgets import QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, Q
 
 import geo
 import theme
+from i18n import tr
 from class_viewer import PhotoViewer, pixmap_from_bytes
 
 #--------------------------------------------------------------------------------------------
 #
 #--------------------------------------------------------------------------------------------
 
-# (label, db column)
+# (label, db column); labels in French, translated when shown
 FIELDS = [
     ("Auteur",      "Auteur"),
     ("Localité",    "Localite"),
     ("Stockage",    "Stockage"),
     ("Taille",      "Taille"),
-    ("Prix estimé", "Prix_est"),
+    ("Valeur estimée", "Prix_est"),
     ("Prix acheté", "Prix_rel"),
     ("Commentaire", "Commentaire"),
 ]
@@ -41,7 +42,11 @@ FIELDS = [
 PHOTO_W, PHOTO_H = 340, 255
 PHOTO2_W = 220          # width of each photo when there are two, side by side
 
-DIALOG_STYLE = f"""
+def dialog_style():
+    """
+    Stylesheet of the dialog, in the colours of the current theme
+    """
+    return f"""
 QDialog#entryPopup {{ background: {theme.SURFACE}; }}
 QLabel#popupEyebrow {{ color: {theme.ACCENT}; font-size: 9.5pt; font-weight: 600; }}
 QLabel#popupTitle {{ font-size: 20pt; font-weight: 600; font-style: italic; }}
@@ -85,10 +90,11 @@ class EntryPopup(QDialog):
         self.entry_id = int(row["Id"])
         self.raw_image = raw_image
         self.raw_image2 = raw_image2
-        self.caption = f"{_text(row['Famille'])} · {_text(row['Espece'])} · variante {_text(row['Variante'])}"
+        self.caption = tr("{famille} · {espece} · variante {variante}", famille=_text(row['Famille']),
+                          espece=_text(row['Espece']), variante=_text(row['Variante']))
         self.setObjectName("entryPopup")
-        self.setWindowTitle(f"Fiche : {_text(row['Espece'])}")
-        self.setStyleSheet(DIALOG_STYLE)
+        self.setWindowTitle(tr("Fiche : {espece}", espece=_text(row['Espece'])))
+        self.setStyleSheet(dialog_style())
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 22)
@@ -105,7 +111,7 @@ class EntryPopup(QDialog):
         title = QLabel(_text(row["Espece"]))
         title.setObjectName("popupTitle")
         title_row.addWidget(title)
-        variant = QLabel(f"Variante {_text(row['Variante'])}")
+        variant = QLabel(tr("Variante {variante}", variante=_text(row['Variante'])))
         variant.setObjectName("popupVariant")
         title_row.addWidget(variant, 0, Qt.AlignBottom)
         title_row.addStretch(1)
@@ -136,18 +142,18 @@ class EntryPopup(QDialog):
             if slot == 1:
                 pixmap, self.photo = shown, photo
             if shown.isNull():
-                photo.setText("Pas de photo")
+                photo.setText(tr("Pas de photo"))
                 photo.setStyleSheet(f"color: {theme.DISABLED_TEXT};")
             else:
                 photo.setPixmap(shown.scaled(width, PHOTO_H, Qt.KeepAspectRatio, Qt.SmoothTransformation))
                 photo.setCursor(Qt.PointingHandCursor)
-                photo.setToolTip("Cliquez pour voir la photo en grand")
+                photo.setToolTip(tr("Cliquez pour voir la photo en grand"))
                 photo.clicked.connect(lambda s=slot: self.open_photo(s))
             frame_layout.addWidget(photo)
             photos_row.addWidget(frame)
         photo_box.addLayout(photos_row)
         if not pixmap.isNull() or two:
-            hint = QLabel("Cliquez sur une photo pour l'agrandir" if two else "Cliquez sur la photo pour l'agrandir")
+            hint = QLabel(tr("Cliquez sur une photo pour l'agrandir") if two else tr("Cliquez sur la photo pour l'agrandir"))
             hint.setObjectName("popupPhotoHint")
             hint.setAlignment(Qt.AlignCenter)
             photo_box.addWidget(hint)
@@ -161,7 +167,7 @@ class EntryPopup(QDialog):
         position = geo.format_lonlat(float(lon), float(lat)) if geo.is_valid(lon, lat) else ""
         for index, (label, value) in enumerate([(label, _text(row[col]) if col in row else "") for label, col in FIELDS]
                                                + [("Position", position)]):
-            name = QLabel(label)
+            name = QLabel(tr(label))
             name.setObjectName("popupLabel")
             details.addWidget(name, index, 0, Qt.AlignTop)
             text = QLabel(value or "—")
@@ -176,12 +182,12 @@ class EntryPopup(QDialog):
         # ---- buttons
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        show = QPushButton("Afficher dans la collection")
+        show = QPushButton(tr("Afficher dans la collection"))
         show.setIcon(theme.svg_icon("search", theme.INK))
         show.setCursor(Qt.PointingHandCursor)
         show.clicked.connect(self._show_in_collection)
         buttons.addWidget(show)
-        close = QPushButton("Fermer")
+        close = QPushButton(tr("Fermer"))
         close.setProperty("variant", "primary")
         close.setIcon(theme.svg_icon("close", theme.SURFACE))
         close.setCursor(Qt.PointingHandCursor)

@@ -1,23 +1,29 @@
 """
 # Name:        manual_screenshots
-# Purpose:     regenerate the screenshots of the user manual (ui/manual/img)
+# Purpose:     regenerate the screenshots of the user manuals (ui/manual/img and ui/manual/img_en)
 #
 # Usage (from the project folder, conda env venv-shellfish):
-#     python tools/manual_screenshots.py
+#     python tools/manual_screenshots.py          # both languages
+#     python tools/manual_screenshots.py en       # English manual only (fr: French manual only)
 #     python tools/build_manual.py
 #
-# The application is driven on a demo collection built in a temporary folder:
-# the real database is only copied (for its structure and world map), never modified.
+# The application is driven, in the manual's language, on a demo collection built in a
+# temporary folder: the real database is only copied (for its structure), never modified.
 """
 
 import os
 import sys
 import shutil
+import subprocess
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-OUT = os.path.join(ROOT, "ui", "manual", "img")
+# screenshots folder of each manual (see tools/build_manual.py)
+IMAGE_FOLDERS = {"fr": os.path.join(ROOT, "ui", "manual", "img"),
+                 "en": os.path.join(ROOT, "ui", "manual", "img_en")}
+LANG = "fr"                     # language of this run (set in main)
+OUT = IMAGE_FOLDERS[LANG]
 
 from PyQt5.QtCore import Qt, QPoint, QRect, QRectF
 from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
@@ -37,6 +43,26 @@ DEMO = [
     ("Strombidae", "scorpius indomaris", "Abbott, 1961", "Sri Lanka, Trincomalee", "", "120 mm", "40", "35", "", 81.2, 8.6, "Lambis_scorpius_indomaris_01.JPG"),
 ]
 NEW_ENTRY = ("Conidae", "textile", "Linnaeus, 1758", "Philippines, Bohol", "Boîte 2", "70 mm", "35", "25", "", 124.1, 9.8, "unnamed.jpg")
+# demo texts for the English manual (names of species and families are the same)
+DEMO_EN = {
+    "Île Maurice, Flic en Flac": "Mauritius, Flic en Flac",
+    "Madagascar, Tuléar": "Madagascar, Toliara",
+    "Île Maurice, Grand Baie": "Mauritius, Grand Baie",
+    "Madagascar, côte sud-ouest": "Madagascar, south-west coast",
+    "Île Maurice, Belle Mare": "Mauritius, Belle Mare",
+    "Vitrine 1": "Cabinet 1", "Vitrine 2": "Cabinet 2", "Vitrine 3": "Cabinet 3", "Boîte 2": "Box 2",
+    "Trouvé en plongée": "Found while diving",
+    "Très beau spécimen": "Very fine specimen",
+    "maurice": "mauritius",
+    "C:/Users/Public/Documents/Collection coquillages.xlsx": "C:/Users/Public/Documents/Shell collection.xlsx",
+}
+
+
+def demo(text):
+    """
+    A demo text in the language of the manual
+    """
+    return DEMO_EN.get(text, text) if LANG == "en" else text
 WIDTH, HEIGHT = 1360, 860
 ACCENT = QColor("#B54708")
 
@@ -69,6 +95,13 @@ def make_demo_app():
     import class_config
     tmp = tempfile.mkdtemp(prefix="spira_manual_")
     shutil.copytree(os.path.join(ROOT, "config"), os.path.join(tmp, "config"))
+    # the application in the language of the manual
+    config_file = os.path.join(tmp, "config", "config.json")
+    config = class_config.Config().load_config(config_file)
+    config["User_Settings"]["language"] = LANG
+    config["User_Settings"]["theme"] = "light"      # the manual shows the light theme
+    config["User_Settings"]["currency"] = "€"       # the demo prices are in euro
+    class_config.Config().save_config(config_file, config)
     os.makedirs(os.path.join(tmp, "ui"))
     for name in ("icon.ico", "world_map.json"):
         shutil.copy(os.path.join(ROOT, "ui", name), os.path.join(tmp, "ui", name))
@@ -93,7 +126,7 @@ def make_demo_app():
 
 def as_dict(entry):
     keys = ["Famille", "Espece", "Auteur", "Localite", "Stockage", "Taille", "Prix_est", "Prix_rel", "Commentaire", "lon", "lat"]
-    return dict(zip(keys, entry[:11]))
+    return {key: demo(value) if isinstance(value, str) else value for key, value in zip(keys, entry[:11])}
 
 #--------------------------------------------------------------------------------------------
 #                                   Capture helpers
@@ -243,20 +276,64 @@ def menu_shot(app, w, menu):
     return base.copy(QRect(0, 0, min(base.width(), anchor.x() + menu_pixmap.width() + 260),
                            anchor.y() + menu_pixmap.height() + 40))
 
+
+def submenu_shot(app, w, menu, action):
+    """
+    Window header with a menu opened under its title and the submenu of `action` beside it
+    """
+    geometry = w.menubar.actionGeometry(menu.menuAction())
+    anchor = w.menubar.mapTo(w, geometry.bottomLeft())
+    menu.setAttribute(Qt.WA_DontShowOnScreen)
+    menu.popup(w.mapToGlobal(anchor))
+    settle(app)
+    menu.setActiveAction(action)
+    menu_pixmap = menu.grab()
+    item = menu.actionGeometry(action)
+    submenu = action.menu()
+    sub_anchor = anchor + QPoint(menu_pixmap.width() - 4, item.top())
+    submenu.setAttribute(Qt.WA_DontShowOnScreen)
+    submenu.popup(w.mapToGlobal(sub_anchor))
+    settle(app)
+    sub_pixmap = submenu.grab()
+    submenu.hide()
+    menu.hide()
+    base = w.grab()
+    painter = QPainter(base)
+    painter.drawPixmap(anchor, menu_pixmap)
+    painter.drawPixmap(sub_anchor, sub_pixmap)
+    painter.end()
+    annotate(base, [(QRect(w.menubar.mapTo(w, geometry.topLeft()), geometry.size()), 1),
+                    (QRect(anchor + item.topLeft(), item.size()), 2),
+                    (QRect(sub_anchor, sub_pixmap.size()), 3)])
+    return base.copy(QRect(0, 0, min(base.width(), sub_anchor.x() + sub_pixmap.width() + 200),
+                           max(anchor.y() + menu_pixmap.height(), sub_anchor.y() + sub_pixmap.height()) + 40))
+
 #--------------------------------------------------------------------------------------------
 #                                   Scenario
 #--------------------------------------------------------------------------------------------
 
 
 def main():
+    global LANG, OUT
+    languages = sys.argv[1:] or list(IMAGE_FOLDERS)
+    if any(lang not in IMAGE_FOLDERS for lang in languages):
+        sys.exit(f"usage: python tools/manual_screenshots.py [{' | '.join(IMAGE_FOLDERS)}]")
+    if len(languages) > 1:
+        # one process per language: the interface language is chosen when the window opens
+        for lang in languages:
+            subprocess.run([sys.executable, os.path.abspath(__file__), lang], check=True)
+        return
+    LANG = languages[0]
+    OUT = IMAGE_FOLDERS[LANG]
     os.makedirs(OUT, exist_ok=True)
     app = QApplication(sys.argv)
     tmp = make_demo_app()
     import class_config
     class_config.Config.get_app_path = lambda self: tmp
-    import coquille_explorer as ce
+    import spira as ce
     import class_print, class_search, class_backup, class_stats
     from class_viewer import PhotoViewer
+    from i18n import tr
     ce.theme.apply_app_theme(app)
 
     # dialogs: grab them instead of waiting for a click; answers by window title
@@ -290,7 +367,7 @@ def main():
         rect.setWidth(w.table.viewport().width())
         return QRect(w.table.viewport().mapTo(w, rect.topLeft()), rect.size())
 
-    print("Screenshots:")
+    print(f"Screenshots ({LANG}):")
     # ---- overview
     select("tigris")
     save(grab_window(app, w, [(rect_of(w.groupBox, w), 1), (rect_of(w.groupBox_2, w), 2), (rect_of(w.frame, w), 3),
@@ -315,10 +392,11 @@ def main():
 
     # ---- photo
     save(grab_window(app, w, [(rect_of(w.frame, w), 1)]), "05_photo", crop=rect_of(w.frame, w).adjusted(-14, -14, 14, 14))
-    viewer = PhotoViewer(w.image.raw_image, "Cypraeidae · tigris · variante 1", w)
+    caption = tr("{famille} · {espece} · variante {variante}", famille="Cypraeidae", espece="tigris", variante=1)
+    viewer = PhotoViewer(w.image.raw_image, caption, w)
     save(grab_dialog(app, viewer, (1100, 720)), "06_photo_grande")
     # two photos: arrows on the sides of the viewer
-    viewer = PhotoViewer([w.image.raw_image, photo_crop(*TIGRIS_PHOTO2)], "Cypraeidae · tigris · variante 1", w, index=1)
+    viewer = PhotoViewer([w.image.raw_image, photo_crop(*TIGRIS_PHOTO2)], caption, w, index=1)
     pixmap = grab_dialog(app, viewer, (1100, 720))
     save(annotate(pixmap, [(rect_of(viewer.btn_prev, viewer), None), (rect_of(viewer.btn_next, viewer), None)]),
          "06b_deux_photos_fleches")
@@ -368,7 +446,7 @@ def main():
     select("tigris")
     save(grab_window(app, w, [(rect_of(w.btn_editer, w), 1)]), "12_modifier_bouton", crop=left.adjusted(-12, -12, 12, 12))
     w.btn_editer.click()
-    w.desc_stockage.setText("Vitrine 3")
+    w.desc_stockage.setText(demo("Vitrine 3"))
     w.desc_stockage.setFocus()
     settle(app)                     # let the layout settle before measuring the outlines
     save(grab_window(app, w, [(rect_of(w.badge, w), 1), (rect_of(w.desc_stockage, w), 2),
@@ -381,7 +459,7 @@ def main():
     w.desc_auteur.setText("")
     result = class_worms.Result(famille="Cypraeidae", espece="Tigris", candidates=[
         class_worms.Candidate(aphia_id=216843, name="Cypraea tigris", authority="Linnaeus, 1758",
-                              family="Cypraeidae", note="Nom accepté", family_match=True)])
+                              family="Cypraeidae", note=tr("Nom accepté"), family_match=True, accepted=True)])
     base = grab_window(app, w, [(rect_of(w.btn_check_name, w), 1)])
     dialog = class_worms.WormsDialog(result, {"Famille": "Cypraeidae", "Espece": "Tigris", "Auteur": ""}, w)
     dialog_pixmap = grab_dialog(app, dialog)
@@ -408,15 +486,15 @@ def main():
          "13d_deux_photos", crop=frame.adjusted(-14, -14, 14, 14))
 
     # ---- forgot to save
-    captures["Modifications non enregistrées"] = "14_question_enregistrer"
-    answers["Modifications non enregistrées"] = [QMessageBox.Cancel]
+    captures[tr("Modifications non enregistrées")] = "14_question_enregistrer"
+    answers[tr("Modifications non enregistrées")] = [QMessageBox.Cancel]
     w.table_clicked(select_row_index(w, "omaria"), 0)
     w.btn_cancel_edit.click()
     settle(app)
 
     # ---- delete + undo
     select("omaria")
-    captures["Supprimer"] = "15_supprimer"
+    captures[tr("Supprimer")] = "15_supprimer"
     w.btn_delete_entry.click()
     settle(app)
     status = rect_of(w.statusbar, w)
@@ -440,6 +518,8 @@ def main():
     # ---- menus
     save(menu_shot(app, w, w.menuFile), "19_menu_fichier")
     save(menu_shot(app, w, w.menuTools), "20_menu_outils")
+    save(submenu_shot(app, w, w.menuSettings, w.menuLanguage.menuAction()), "27_menu_parametres")
+    save(submenu_shot(app, w, w.menuSettings, w.menuCurrency.menuAction()), "28_menu_devise")
 
     # ---- statistics
     stats = class_stats.compute_stats(w.db.data.to_dict("records"), w.db.ids_with_image())
@@ -457,7 +537,7 @@ def main():
 
     # ---- advanced search
     search = class_search.AdvancedSearchDialog(w.db.data, w.db.ids_with_image(), {}, w)
-    search.inputs["Localite"].setText("maurice")
+    search.inputs["Localite"].setText(demo("maurice"))
     search.inputs["Prix_est"].setText(">20")
     save(annotate(grab_dialog(app, search), []), "22_recherche_avancee")
     w.advanced_criteria = search.criteria()
@@ -475,10 +555,10 @@ def main():
     # neutral path in the message, and nothing written
     import class_export
     class_export.write_xlsx = lambda path, rows, *a, **k: None
-    target = "C:/Users/Public/Documents/Collection coquillages.xlsx"
+    target = demo("C:/Users/Public/Documents/Collection coquillages.xlsx")
     QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (target, ""))
-    captures["Exportation terminée"] = "25_export"
-    answers["Exportation terminée"] = [QMessageBox.Close]
+    captures[tr("Exportation terminée")] = "25_export"
+    answers[tr("Exportation terminée")] = [QMessageBox.Close]
     w.action_export.trigger()
 
     # ---- restore

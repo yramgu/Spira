@@ -43,6 +43,7 @@ except ImportError:
     os._exit(0)
 
 import geo
+from i18n import tr
 
 #--------------------------------------------------------------------------------------------
 #
@@ -51,7 +52,7 @@ import geo
 # view shown at start and after a double-click (Antarctica mostly hidden)
 DEFAULT_LAT_RANGE = (-58, 84)
 
-# (text, lon, lat, is_ocean)
+# (French text, lon, lat, is_ocean); the text is translated when drawn
 LABELS = [
     ("Amérique du Nord", -102, 46, False),
     ("Amérique du Sud",   -60, -14, False),
@@ -120,6 +121,7 @@ class MapPlot():
         self.label_color       = label_color
         self.ocean_label_color = ocean_label_color
         self.land_item         = None
+        self.labels            = []         # (TextItem, is_ocean) of the continent / ocean names
         # position of the shell (None = not set)
         self.lon               = None
         self.lat               = None
@@ -184,7 +186,7 @@ class MapPlot():
         self.plot.addItem(self.land_item)
 
         for text, lon, lat, is_ocean in LABELS:
-            label = pg.TextItem(text, color=self.ocean_label_color if is_ocean else self.label_color, anchor=(0.5, 0.5))
+            label = pg.TextItem(tr(text), color=self.ocean_label_color if is_ocean else self.label_color, anchor=(0.5, 0.5))
             font = QFont()
             font.setPointSizeF(8.5)
             font.setItalic(is_ocean)
@@ -192,7 +194,33 @@ class MapPlot():
             label.setPos(*geo.project(lon, lat))
             label.setZValue(5)
             self.plot.addItem(label)
+            self.labels.append((label, is_ocean))
         self.reset_view()
+
+    def colors(self):
+        """
+        Current colours, as keyword arguments for set_colors
+        """
+        return dict(ocean=self.ocean, land=self.land, border=self.border, marker_color=self.marker_color,
+                    label_color=self.label_color, ocean_label_color=self.ocean_label_color)
+
+    def set_colors(self, ocean, land, border, marker_color, label_color, ocean_label_color):
+        """
+        Re-colour the map in place (e.g. light colours while it is captured for printing)
+        """
+        self.ocean, self.land, self.border = ocean, land, border
+        self.marker_color, self.label_color, self.ocean_label_color = marker_color, label_color, ocean_label_color
+        self.plot.setBackground(ocean)
+        if self.land_item is not None:
+            self.land_item.setBrush(QBrush(QColor(land)))
+            pen = self.land_item.pen()
+            pen.setColor(QColor(border))
+            self.land_item.setPen(pen)
+        for label, is_ocean in self.labels:
+            label.setColor(ocean_label_color if is_ocean else label_color)
+        self.position.setBrush(pg.mkBrush(marker_color))
+        if hasattr(self, "points"):
+            self.points.setBrush(pg.mkBrush(marker_color))
 
     def set_points(self, positions):
         """
