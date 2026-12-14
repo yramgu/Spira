@@ -109,9 +109,12 @@ python tools/build_manual.py
 Build the Windows application (needs `pyinstaller`, not in the requirements):
 
 ```bash
-python tools/build_exe.py
+python tools/build_exe.py            # build, then zip
+python tools/build_exe.py --no-zip   # build only
 ```
 
 It makes a one-folder build (`Spira.exe` + `_internal/`), which starts faster than a one-file exe. The result goes to `release/spira/` (git-ignored), with `ui/` refreshed. `config/` and `database/` are copied there only if missing, so a rebuild keeps the release's settings and collection. Copy the whole folder to install the app.
+
+The folder is then zipped to `release/spira_v<version>.zip` (version from `VERSION_MAJOR` / `VERSION_MINOR` in `spira.py`; an existing zip of the same version is replaced). The zip leaves out `database/backups/`, the `*.backup` files and `debug.log`, so the backups made when you test-run the release don't end up in it.
 
 Back up `database/coquille_database.db` before testing database changes, or work on a copy of it.
