@@ -145,6 +145,8 @@ EN = {
     "Erreur": "Error",
     "Avertissement": "Warning",
     "Information": "Information",
+    "Base de données initialisée.\n\nUne nouvelle base vide a été créée :\n{path}":
+        "Database initialised.\n\nA new empty database has been created:\n{path}",
     "Collection": "Collection",
     "Variante {variante}": "Variant {variante}",
     "{famille} · {espece} · variante {variante}": "{famille} · {espece} · variant {variante}",

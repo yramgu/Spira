@@ -114,10 +114,45 @@ class Db():
         self.subset_data = self.data
         self.config      = Config()
 
-    def open_db(self, path):
+    @staticmethod
+    def create_db(path):
         """
-        open the db, and upgrade its schema if needed
+        Create a new empty db with the current schema (first use: no db file yet).
+        Tables are created at schema 1.1; open_db() then adds the later columns
+        (add_missing_columns), so the schema is defined in one place only.
         """
+        logger.info("Creating new empty database %s", path)
+        folder = os.path.dirname(path)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        db = sq.connect(path)
+        try:
+            with db:
+                db.execute('CREATE TABLE "Version" ("Major" INTEGER, "Minor" INTEGER)')
+                db.execute('CREATE TABLE "Summary" ("last_updated" TEXT)')
+                db.execute('CREATE TABLE "Map" ("map" BLOB)')
+                db.execute(CREATE_COQUILLAGES)
+                db.execute(CREATE_IMAGES)
+                db.execute("INSERT INTO Version (Major, Minor) VALUES (1, 1)")
+                db.execute("INSERT INTO Summary (last_updated) VALUES (?)",
+                           (datetime.now().strftime("%Y-%m-%d %H:%M:%S"),))
+        except sq.Error as error:
+            db.close()
+            os.remove(path)     # do not leave a half-created db behind
+            logger.exception("Could not create database %s", path)
+            raise DbError(f"Could not create database {path}: {error}") from error
+        db.close()
+
+    def open_db(self, path, create_if_missing=False):
+        """
+        open the db, and upgrade its schema if needed.
+        If create_if_missing, a missing db is created empty first.
+        Returns True if the db was created.
+        """
+        created = False
+        if create_if_missing and not os.path.exists(path):
+            self.create_db(path)
+            created = True
         if os.path.exists(path):
             # open db
             logger.info("Opening database %s", path)
@@ -130,6 +165,7 @@ class Db():
         else:
             logger.error("Cannot find database %s", path)
             os._exit(0)
+        return created
 
     def get_data(self):
         """

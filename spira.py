@@ -169,18 +169,23 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # automatic backup of the db before anything touches it
         db_path = self.config.path + "/database/" + self.user_config["db"]
-        try:
-            Db.auto_backup(db_path, keep=int(self.user_config.get("auto_backups", AUTO_BACKUPS)))
-        except (OSError, ValueError):
-            logger.exception("Automatic backup failed")
+        if os.path.exists(db_path):     # first use: no db yet, nothing to back up
+            try:
+                Db.auto_backup(db_path, keep=int(self.user_config.get("auto_backups", AUTO_BACKUPS)))
+            except (OSError, ValueError):
+                logger.exception("Automatic backup failed")
 
-        # Instanciate DB (upgrades the schema on first run with this version)
+        # Instanciate DB (upgrades the schema on first run with this version,
+        # creates an empty one on first use)
         self.db  = Db()
         try:
-            self.db.open_db(db_path)
-        except DbError as error:
+            created = self.db.open_db(db_path, create_if_missing=True)
+        except (DbError, OSError) as error:
             self.display_error(str(error))
             os._exit(0)
+        if created:
+            self.display_info(tr("Base de données initialisée.\n\nUne nouvelle base vide a été créée :\n{path}",
+                                 path=os.path.normpath(db_path)))
         self.db.get_data()
         self.update_db_summary()
         self.update_table(self.db.data)
