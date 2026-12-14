@@ -72,7 +72,7 @@ from i18n import tr, trn
 #######################################################################################
 
 VERSION_MAJOR = 2
-VERSION_MINOR = 0
+VERSION_MINOR = 1
 
 AUTO_BACKUPS  = 5           # automatic backups kept in database/backups ("auto_backups" in config.json)
 UNDO_DELAY_MS = 20000       # how long "Annuler la suppression" stays available
