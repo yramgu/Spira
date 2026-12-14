@@ -46,7 +46,7 @@ FIELDS = [
     ("Espece",      "Espèce",      "text",   "ex. textile"),
     ("Variante",    "Variante",    "number", "ex. 2"),
     ("Auteur",      "Auteur",      "text",   ""),
-    ("Localite",    "Localité",    "text",   "ex. maurice"),
+    ("Localite",    "Localité",    "text",   "ex. philippines"),
     ("Stockage",    "Stockage",    "text",   "ex. vitrine"),
     ("Taille",      "Taille",      "text",   ""),
     ("Commentaire", "Commentaire", "text",   ""),

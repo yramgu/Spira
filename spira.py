@@ -326,7 +326,7 @@ class Window(QMainWindow, Ui_MainWindow):
         "desc_espece":     "ex. Cypraea tigris",
         "desc_variante":   "Automatique",
         "desc_auteur":     "ex. Linnaeus, 1758",
-        "desc_localite":   "ex. Île Maurice, Flic-en-Flac, plage, 2 m de fond",
+        "desc_localite":   "ex. Philippines, Cebu, plage, 2 m de fond",
         "desc_stockage":   "ex. Boîte 3, tiroir 2",
         "desc_taille":     "ex. 65 mm",
         "desc_est_price":  "ex. 25 {currency}",
