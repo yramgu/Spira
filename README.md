@@ -23,7 +23,7 @@ The interface is in French, and the built-in user manual opens with the **Aide**
 ### Project structure
 
 ```
-coquille_explorer.py      Entry point: main window, menus, wiring of all the features
+spira.py      Entry point: main window, menus, wiring of all the features
 class_db.py               SQLite access (Coquillages + Images tables), schema upgrades, backups
 class_config.py           Reads config/config.json, resolves paths (script or frozen exe)
 class_map.py              Vector world map (pyqtgraph), shell position, zone selection
@@ -83,7 +83,7 @@ You can also use a conda prefix env (`conda create -p ./venv-shellfish python=3.
 Run the app from the project folder:
 
 ```bash
-python coquille_explorer.py
+python spira.py
 ```
 
 The app opens the database named in `config/config.json` (`"db"`, looked up in `database/`). Logs are written to `debug.log`, which is overwritten at each start.
