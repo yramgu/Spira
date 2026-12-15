@@ -1,20 +1,33 @@
 # Spira
 
-Spira is a desktop application for cataloguing a shell (seashell) collection.
+Spira is a desktop application for cataloguing a seashell collection.
 
-Each shell gets a record with its family, species, variant, author, locality, size, storage place, prices, comments, a photo and a position on a world map. You can then:
+> **🇬🇧 English · 🇫🇷 Français** — Spira is fully available in **English and French**: the whole interface *and* the built-in user manual. Switch at any time with **Settings > Language**; Spira remembers your choice.
 
-- search the collection by family or species, or by any field with the advanced search
-- view the photo full screen and see where the shell was found on the map
-- add, edit and delete records, with an undo after a delete
-- print a single record, or the whole collection as a catalogue (preview, printer or PDF)
-- export the collection to Excel
-- see collection statistics
-- back up and restore the database (a few automatic backups are also kept)
+Each shell gets a record: family, species, variant, author, locality, size, storage place, estimated value and price paid, comments, up to two photos, and the place where it was found on a world map.
 
-The interface is in English or French (**Settings > Language**; English by default, and the choice is remembered in `config/config.json`). The built-in user manual opens in the same language with the **Help** button or **F1**.
+With Spira you can:
 
-![Spira main window](ui/manual/img_en/01_fenetre.jpg)
+- **Find** a shell by typing part of its family or species name, search on any field with the advanced search (prices too: `>100`, `<20`, `10-50`), or draw a zone on the map to list the shells found in a region
+- **Look** at the photos full screen and see on the map where the shell was found
+- **Add, edit and delete** records, with an undo after a delete
+- **Check a species name** against [WoRMS](https://www.marinespecies.org/), the World Register of Marine Species: spelling, author and year, current accepted name (needs an internet connection)
+- **See statistics**: size and value of the collection, every family, a map of all the shells, the most valuable ones, and which records are still incomplete, with one click to list them and fill them in
+- **Print** a record, or the whole collection as a catalogue with photos (preview, printer or PDF)
+- **Export** the collection to Excel
+- **Keep your data safe**: automatic backups at each start and before each delete, a manual backup, and a restore from a list of backups
+
+You can also choose a light or dark theme (or follow Windows) and the currency of the prices (€, £, $, CHF or any other). The first time Spira starts without a database, it creates an empty one.
+
+The user manual opens with the **Help** button or the **F1** key.
+
+![Spira main window: the collection list, the selected record, its photo and where it was found](docs/screenshots/main_window.jpg)
+
+*The main window: the collection list, the chosen record, its photo and where it was found.*
+
+![Spira statistics window: totals, families, map of the collection, records to complete, most valuable shells](docs/screenshots/statistics.jpg)
+
+*Tools > Statistics: an overview of the whole collection. Click a family, a shell or an incomplete field to go to those records.*
 
 ---
 
@@ -23,16 +36,16 @@ The interface is in English or French (**Settings > Language**; English by defau
 ### Project structure
 
 ```
-spira.py      Entry point: main window, menus, wiring of all the features
+spira.py                  Entry point: main window, menus, wiring of all the features
 class_db.py               SQLite access (Coquillages + Images tables), schema upgrades, backups
 class_config.py           Reads config/config.json, resolves paths (script or frozen exe)
 class_map.py              Vector world map (pyqtgraph), shell position, zone selection
 class_image.py            Photo display
 class_viewer.py           Full-screen photo viewer
 class_entry_popup.py      Read-only pop-up of one record (opened from the statistics)
-class_search.py           Advanced search dialog (Outils > Recherche avancée) and the list filters (incl. map zone)
-class_worms.py            "Vérifier le nom": WoRMS web service lookup (background thread) and its dialog
-class_stats.py            Statistics window (Outils > Statistiques)
+class_search.py           Advanced search dialog (Tools > Advanced search) and the list filters (incl. map zone)
+class_worms.py            "Check name": WoRMS web service lookup (background thread) and its dialog
+class_stats.py            Statistics window (Tools > Statistics)
 class_print.py            Printable record and catalogue (preview, print, PDF)
 class_export.py           Excel export
 class_backup.py           List and restore database backups
@@ -41,8 +54,10 @@ theme.py                  Palette, stylesheet, icons
 i18n.py                   Interface language: tr() and the English texts (the French text in the code is the key)
 testClass.py              Placeholder hook used by the main window for quick tests
 
-config/config.json        User settings (database file name, interface language, log level, ...)
-database/                 coquille_database.db (SQLite); automatic backups go to database/backups/
+config/config.json        User settings (database file name, language, theme, currency, ...)
+database/                 SQLite databases (git-ignored, except the small sample coquille_database_test.db);
+                          automatic backups go to database/backups/
+ui/icon.ico               Application icon
 ui/ui_coquillages.ui      Qt Designer file for the main window
 ui/ui_coquillages.py      Generated from the .ui file (do not edit by hand)
 ui/world_map.json         World map outlines (Natural Earth)
@@ -50,7 +65,8 @@ ui/manual/                User manuals: manual_en.md + img_en/ (English), manuel
 tools/build_manual.py     Builds manual_en.html and manuel.html from their .md
 tools/manual_screenshots.py  Regenerates the manual screenshots on a demo collection, in each language
 tools/build_exe.py        Builds the Windows application into release/spira/
-divers/                   Sample shell photos
+divers/                   Sample shell photos (used by tools/manual_screenshots.py)
+docs/screenshots/         Screenshots shown in this README
 ```
 
 Photos are stored in the database as BLOBs (`Images` table, one per shell `Id`). There are no separate image files. The schema is upgraded automatically when the application opens an older database.
@@ -72,12 +88,12 @@ The app has been tested with Python 3.12. The pinned versions are in [requiremen
 Set up the environment:
 
 ```bash
-python -m venv venv-shellfish
-venv-shellfish\Scripts\activate          # Windows
+python -m venv venv-seashell
+venv-seashell\Scripts\activate          # Windows
 pip install -r requirements_py_3-12.txt
 ```
 
-You can also use a conda prefix env (`conda create -p ./venv-shellfish python=3.12`). Folders whose names contain `venv` are git-ignored.
+You can also use a conda prefix env (`conda create -p ./venv-seashell python=3.12`). Folders whose names contain `venv` are git-ignored.
 
 ### Launching
 
@@ -87,7 +103,9 @@ Run the app from the project folder:
 python spira.py
 ```
 
-The app opens the database named in `config/config.json` (`"db"`, looked up in `database/`). The interface language is `"language"` in the same file: `"en"` (default) or `"fr"`; **Settings > Language** changes it and offers to restart. The colour theme is `"theme"`: `"system"` (default, follows the Windows light/dark app mode), `"light"` or `"dark"`; **Settings > Theme** changes and saves it, and offers to restart. Printed sheets and catalogues always use the light colours. The currency of the prices is `"currency"`: any text, such as `"€"` (default), `"£"` or `"CHF"`; **Settings > Currency** changes and saves it, at once (no restart). It is shown in the statistics and read in the price fields (`"20 £"`, `"CHF 15"`, `"15 GBP"`). A price written in another currency can't be read and is left out of the totals. Logs are written to `debug.log`, which is overwritten at each start.
+The app opens the database named in `config/config.json` (`"db"`, looked up in `database/`). If that file does not exist, an empty database is created there and the app says so: the committed config names `shell_database.db`, which is not in git, so a fresh clone starts with an empty collection. To try the app with a few records, set `"db"` to `coquille_database_test.db` (5 sample shells).
+
+The other settings in the same file: the interface language is `"language"`: `"en"` or `"fr"` (English if the key is missing; the committed config has `"fr"`); **Settings > Language** changes it and offers to restart. The colour theme is `"theme"`: `"system"` (default, follows the Windows light/dark app mode), `"light"` or `"dark"`; **Settings > Theme** changes and saves it, and offers to restart. Printed sheets and catalogues always use the light colours. The currency of the prices is `"currency"`: any text, such as `"€"` (default), `"£"` or `"CHF"`; **Settings > Currency** changes and saves it, at once (no restart). It is shown in the statistics and read in the price fields (`"20 £"`, `"CHF 15"`, `"15 GBP"`). A price written in another currency can't be read and is left out of the totals. `"auto_backups"` is the number of automatic backups kept in `database/backups/` (default 5). Logs are written to `debug.log` in the current folder, which is overwritten at each start.
 
 To add or change an interface text, write it in French inside `tr("...")` (or `trn(n, singular, plural)`) and add its English version to `EN` in [i18n.py](i18n.py). A French text without English is shown in French and logged once as a warning.
 
@@ -117,4 +135,4 @@ It makes a one-folder build (`Spira.exe` + `_internal/`), which starts faster th
 
 The folder is then zipped to `release/spira_v<version>.zip` (version from `VERSION_MAJOR` / `VERSION_MINOR` in `spira.py`; an existing zip of the same version is replaced). The zip leaves out `database/backups/`, the `*.backup` files and `debug.log`, so the backups made when you test-run the release don't end up in it.
 
-Back up `database/coquille_database.db` before testing database changes, or work on a copy of it.
+Back up your database file before testing database changes, or work on a copy of it.
