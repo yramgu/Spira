@@ -3,10 +3,10 @@
 # Purpose:     main
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     14/08/2024
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 GUI update:
@@ -72,7 +72,7 @@ from i18n import tr, trn
 #######################################################################################
 
 VERSION_MAJOR = 2
-VERSION_MINOR = 1
+VERSION_MINOR = 2
 
 # shown in the About box (GPL v3 legal notices)
 SOURCE_URL  = "https://github.com/yramgu/Spira"
@@ -284,7 +284,7 @@ class Window(QMainWindow, Ui_MainWindow):
         msg = QMessageBox(self)
         msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(115, 115))
         msg.setTextFormat(Qt.RichText)
-        msg.setText(f"<b>Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}</b><br>© Y. RAMGULAM – 2026")
+        msg.setText(f"<b>Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}</b><br>© yramgu – 2026")
         # GPL v3, section 5(d): the legal notices of an interactive program
         source = SOURCE_URL.split("://")[1]
         msg.setInformativeText(
@@ -1831,7 +1831,7 @@ if __name__ == "__main__":
 
     logger.info("**********************************************")
     logger.info("*                    Spira                   *")
-    logger.info("*              Y.Ramgulam - 2024             *")
+    logger.info("*               yramgu - 2024                *")
     logger.info("*                    V%s.%s                    *"%(VERSION_MAJOR, VERSION_MINOR))
     logger.info("**********************************************\n")
 

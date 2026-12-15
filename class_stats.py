@@ -3,10 +3,10 @@
 # Purpose:     statistics window (Outils > Statistiques)
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     22/11/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 compute_stats() does the counting (no Qt, testable); StatsDialog shows it:

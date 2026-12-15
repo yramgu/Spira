@@ -3,10 +3,10 @@
 # Purpose:     map projection and coordinate helpers (no Qt, usable from the db layer)
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     22/11/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 Positions are stored as longitude / latitude in degrees (WGS84).

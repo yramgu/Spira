@@ -3,10 +3,10 @@
 # Purpose:     display shellfish image
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     14/08/2024
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 """
 

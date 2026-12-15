@@ -41,7 +41,7 @@ Nothing is installed on the computer: the collection, its backups and the settin
 
 ## License
 
-Copyright © 2026 Y. Ramgulam
+Copyright © 2026 yramgu
 
 Spira is free software, released under the **[GNU General Public License v3.0](LICENSE)**. You may use it, study it, share it and change it. If you distribute Spira, or a version you changed, you must do so under the same license and make its source code available: nobody can turn it into closed-source software.
 

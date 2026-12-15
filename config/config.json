@@ -3,9 +3,10 @@
     "User_Settings": {
         "loggingLevel": "DEBUG",
         "mode": "DEBUG",
-        "db": "shell_database.db",
-        "language": "fr",
+        "db": "coquille_database_test.db",
+        "language": "en",
         "currency": "€",
-        "max_display": 0
+        "max_display": 0,
+        "theme": "light"
     }
 }

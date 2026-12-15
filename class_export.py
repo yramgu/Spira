@@ -3,10 +3,10 @@
 # Purpose:     export the collection to an Excel (.xlsx) file
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     22/11/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 Bold, frozen header row, column widths, filter buttons, numbers stored as numbers.

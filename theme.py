@@ -3,10 +3,10 @@
 # Purpose:     application look & feel (palette, stylesheet, icons, layout skin)
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     22/11/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 All colours live in PALETTES (one per theme); set_theme() copies the chosen one into the

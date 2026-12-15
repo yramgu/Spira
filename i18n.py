@@ -3,10 +3,10 @@
 # Purpose:     interface language (English / French)
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     14/12/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 The French text written in the code is the key: tr("Fermer") gives "Close" in English

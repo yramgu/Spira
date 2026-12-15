@@ -3,10 +3,10 @@
 # Purpose:     advanced search (Outils > Recherche avancée): one input per field
 #
 #
-# Author:      Yannish RAMGULAM
+# Author:      yramgu
 #
 # Created:     22/11/2026
-# Copyright:   (c) Yannish Ramgulam 2024
+# Copyright:   (c) yramgu 2024
 # Licence:     <your licence>
 
 Matching rules (all filled fields must match):
