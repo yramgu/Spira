@@ -34,21 +34,21 @@ from PyQt5.QtWidgets import QApplication, QMessageBox, QDialog, QFileDialog
 #--------------------------------------------------------------------------------------------
 
 DEMO = [
-    ("Conidae", "omaria", "Hwass, 1792", "Île Maurice, Flic en Flac", "Vitrine 1", "52 mm", "45", "30", "", 57.37, -20.28, "Conus_omaria_002.jpg"),
-    ("Conidae", "pennaceus", "Born, 1778", "Madagascar, Tuléar", "Vitrine 1", "48 mm", "25", "18", "", 43.67, -23.35, "conus-pennaceus-1931.webp"),
-    ("Conidae", "pennaceus", "Born, 1778", "Île Maurice, Grand Baie", "Boîte 2", "44 mm", "30", "20", "Trouvé en plongée", 57.58, -20.01, "CON02257.jpg"),
-    ("Conidae", "pennaceus behelokensis", "Lauer, 1989", "Madagascar, côte sud-ouest", "", "49 mm", "60", "55", "", 44.0, -24.5, "Conus_pennaceus_behelokensis_1.jpg"),
-    ("Cypraeidae", "mauritiana", "Linnaeus, 1758", "Île Maurice, Belle Mare", "Vitrine 2", "85 mm", "20", "12", "", 57.77, -20.19, "large.jpg"),
-    ("Cypraeidae", "tigris", "Linnaeus, 1758", "Philippines, Cebu", "Vitrine 2", "90 mm", "15", "10", "Très beau spécimen", 123.9, 10.3, "Cypraea_tigris_01.JPG"),
-    ("Strombidae", "scorpius indomaris", "Abbott, 1961", "Sri Lanka, Trincomalee", "", "120 mm", "40", "35", "", 81.2, 8.6, "Lambis_scorpius_indomaris_01.JPG"),
+    ("Cypraeidae", "tigris", "Linnaeus, 1758", "Île Maurice, Flic en Flac", "Vitrine 1", "92 mm", "25", "15", "Très beau spécimen", 57.37, -20.28, "cypraea_tigris.jpg"),
+    ("Cypraeidae", "mauritiana", "Linnaeus, 1758", "Île Maurice, Belle Mare", "Vitrine 1", "85 mm", "20", "12", "", 57.77, -20.19, "cypraea_mauritiana_top.jpg"),
+    ("Volutidae", "delessertiana", "Petit de la Saussaye, 1842", "Madagascar, Tuléar", "Vitrine 2", "62 mm", "30", "20", "", 43.67, -23.35, "lyria_delessertiana.jpg"),
+    ("Strombidae", "scorpius", "Linnaeus, 1758", "Philippines, Samar", "", "140 mm", "18", "10", "", 125.0, 11.8, "lambis_scorpio.jpg"),
+    ("Muricidae", "pecten", "Lightfoot, 1786", "Philippines, Bohol", "Boîte 2", "120 mm", "45", "30", "Trouvé en plongée", 124.1, 9.8, "murex_pecten.jpg"),
+    # a record still to complete: no author, locality, storage or position
+    ("Conidae", "scottjordani", "", "", "", "55 mm", "40", "35", "", None, None, "conus_scottjordani.jpg"),
 ]
-NEW_ENTRY = ("Conidae", "textile", "Linnaeus, 1758", "Philippines, Bohol", "Boîte 2", "70 mm", "35", "25", "", 124.1, 9.8, "unnamed.jpg")
+NEW_ENTRY = ("Muricidae", "martinetana", "Röding, 1798", "Philippines, Cebu", "Boîte 2", "68 mm", "35", "25", "", 123.9, 10.3, "pterynotus_martinetana.jpg")
+# second photo of mauritiana (its underside) for the two-photo screenshots
+MAURITIANA_PHOTO2 = "cypraea_mauritiana_bot.jpg"
 # demo texts for the English manual (names of species and families are the same)
 DEMO_EN = {
     "Île Maurice, Flic en Flac": "Mauritius, Flic en Flac",
     "Madagascar, Tuléar": "Madagascar, Toliara",
-    "Île Maurice, Grand Baie": "Mauritius, Grand Baie",
-    "Madagascar, côte sud-ouest": "Madagascar, south-west coast",
     "Île Maurice, Belle Mare": "Mauritius, Belle Mare",
     "Vitrine 1": "Cabinet 1", "Vitrine 2": "Cabinet 2", "Vitrine 3": "Cabinet 3", "Boîte 2": "Box 2",
     "Trouvé en plongée": "Found while diving",
@@ -70,22 +70,6 @@ ACCENT = QColor("#B54708")
 def photo(name):
     with open(os.path.join(ROOT, "divers", name), "rb") as f:
         return f.read()
-
-
-def photo_crop(name, box):
-    """
-    Part of a demo photo (left, top, right, bottom in pixels) as JPEG bytes: the second photo
-    of a shell is cut out of its main one, e.g. a close-up of the underside
-    """
-    import io
-    from PIL import Image
-    buffer = io.BytesIO()
-    Image.open(os.path.join(ROOT, "divers", name)).crop(box).convert("RGB").save(buffer, "JPEG", quality=92)
-    return buffer.getvalue()
-
-
-# second photo of tigris for the two-photo screenshots: the underside, top right of its photo
-TIGRIS_PHOTO2 = ("Cypraea_tigris_01.JPG", (670, 30, 990, 480))
 
 
 def make_demo_app():
@@ -395,8 +379,9 @@ def main():
     caption = tr("{famille} · {espece} · variante {variante}", famille="Cypraeidae", espece="tigris", variante=1)
     viewer = PhotoViewer(w.image.raw_image, caption, w)
     save(grab_dialog(app, viewer, (1100, 720)), "06_photo_grande")
-    # two photos: arrows on the sides of the viewer
-    viewer = PhotoViewer([w.image.raw_image, photo_crop(*TIGRIS_PHOTO2)], caption, w, index=1)
+    # two photos (mauritiana, top and underside): arrows on the sides of the viewer
+    caption = tr("{famille} · {espece} · variante {variante}", famille="Cypraeidae", espece="mauritiana", variante=1)
+    viewer = PhotoViewer([photo(DEMO[1][-1]), photo(MAURITIANA_PHOTO2)], caption, w, index=1)
     pixmap = grab_dialog(app, viewer, (1100, 720))
     save(annotate(pixmap, [(rect_of(viewer.btn_prev, viewer), None), (rect_of(viewer.btn_next, viewer), None)]),
          "06b_deux_photos_fleches")
@@ -414,7 +399,7 @@ def main():
     # ---- map zone (the drawn rectangle is applied directly, as at the end of the drag)
     w.apply_map_zone((40.0, -28.0, 66.0, -10.0))
     view.setRange(xRange=(18, 88), yRange=(geo.project(0, -40)[1], geo.project(0, 4)[1]), padding=0)
-    row = select("omaria")
+    row = select("delessertiana")
     results = rect_of(w.table, w)
     results.setBottom(row_rect(w.table.rowCount() - 1).bottom())
     save(grab_window(app, w, [(rect_of(w.btn_map_zone, w), 1), (rect_of(w.plt_map, w), 2),
@@ -477,23 +462,28 @@ def main():
     w.desc_espece.setText("tigris")
     w.desc_auteur.setText("Linnaeus, 1758")
 
-    # ---- second photo (still editing tigris; the edit is cancelled below)
-    frame = rect_of(w.frame, w)
-    save(grab_window(app, w, [(rect_of(w.btn_photo2, w), 1)]), "13c_ajouter_photo2", crop=frame.adjusted(-14, -14, 14, 14))
-    w.image2.load_image(photo_crop(*TIGRIS_PHOTO2)); w.image2_changed = True; w.update_photo_placeholder()
-    settle(app)
-    save(grab_window(app, w, [(rect_of(w.plt_image, w), 1), (rect_of(w.plt_image2, w), 2), (rect_of(w.btn_photo2, w), 3)]),
-         "13d_deux_photos", crop=frame.adjusted(-14, -14, 14, 14))
-
     # ---- forgot to save
     captures[tr("Modifications non enregistrées")] = "14_question_enregistrer"
     answers[tr("Modifications non enregistrées")] = [QMessageBox.Cancel]
-    w.table_clicked(select_row_index(w, "omaria"), 0)
+    w.table_clicked(select_row_index(w, "mauritiana"), 0)
+    w.btn_cancel_edit.click()
+    settle(app)
+
+    # ---- second photo: mauritiana gets its underside (the edit is cancelled afterwards)
+    select("mauritiana")
+    w.btn_editer.click()
+    settle(app)
+    frame = rect_of(w.frame, w)
+    save(grab_window(app, w, [(rect_of(w.btn_photo2, w), 1)]), "13c_ajouter_photo2", crop=frame.adjusted(-14, -14, 14, 14))
+    w.image2.load_image(photo(MAURITIANA_PHOTO2)); w.image2_changed = True; w.update_photo_placeholder()
+    settle(app)
+    save(grab_window(app, w, [(rect_of(w.plt_image, w), 1), (rect_of(w.plt_image2, w), 2), (rect_of(w.btn_photo2, w), 3)]),
+         "13d_deux_photos", crop=frame.adjusted(-14, -14, 14, 14))
     w.btn_cancel_edit.click()
     settle(app)
 
     # ---- delete + undo
-    select("omaria")
+    select("delessertiana")
     captures[tr("Supprimer")] = "15_supprimer"
     w.btn_delete_entry.click()
     settle(app)
@@ -542,7 +532,7 @@ def main():
     save(annotate(grab_dialog(app, search), []), "22_recherche_avancee")
     w.advanced_criteria = search.criteria()
     w.filter_db()
-    select("omaria")
+    select("tigris")
     save(grab_window(app, w, [(rect_of(w.search_banner, w), 1), (rect_of(w.btn_clear_search, w), 2)]),
          "23_recherche_bandeau", crop=left.adjusted(-12, -12, 12, 12))
     w.clear_advanced_search()
