@@ -29,6 +29,16 @@ The user manual opens with the **Help** button or the **F1** key.
 
 *Tools > Statistics: an overview of the whole collection. Click a family, a shell or an incomplete field to go to those records.*
 
+## Download
+
+Ready-to-use Windows versions are on the **[Releases page](https://github.com/yramgu/coquille-explorer/releases)**: no Python needed.
+
+1. Download `spira_v<version>.zip` from the latest release.
+2. Unzip it anywhere, for example in your Documents.
+3. Open the `spira` folder and double-click `Spira.exe`.
+
+Nothing is installed on the computer: the collection, its backups and the settings stay in the `spira` folder, next to `Spira.exe`. To move Spira to another computer, copy the whole folder.
+
 ---
 
 ## For developers
