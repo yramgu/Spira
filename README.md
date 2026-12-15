@@ -39,6 +39,14 @@ Ready-to-use Windows versions are on the **[Releases page](https://github.com/yr
 
 Nothing is installed on the computer: the collection, its backups and the settings stay in the `spira` folder, next to `Spira.exe`. To move Spira to another computer, copy the whole folder.
 
+## License
+
+Copyright © 2026 Y. Ramgulam
+
+Spira is free software, released under the **[GNU General Public License v3.0](LICENSE)**. You may use it, study it, share it and change it. If you distribute Spira, or a version you changed, you must do so under the same license and make its source code available: nobody can turn it into closed-source software.
+
+Spira uses PyQt5 (GPL v3) and other libraries under their own licenses, listed in [Requirements](#requirements).
+
 ---
 
 ## For developers
@@ -141,8 +149,8 @@ python tools/build_exe.py            # build, then zip
 python tools/build_exe.py --no-zip   # build only
 ```
 
-It makes a one-folder build (`Spira.exe` + `_internal/`), which starts faster than a one-file exe. The result goes to `release/spira/` (git-ignored), with `ui/` refreshed. `config/` and `database/` are copied there only if missing, so a rebuild keeps the release's settings and collection. Copy the whole folder to install the app.
+It makes a one-folder build (`Spira.exe` + `_internal/`), which starts faster than a one-file exe. The result goes to `release/spira/` (git-ignored), with `ui/` and `LICENSE` refreshed. `config/` is copied there only if missing, so a rebuild keeps the release's settings. `database/` is created empty (Spira creates the database at its first start): the project's databases are never copied into a release, and a rebuild keeps the collection of an existing release. Copy the whole folder to install the app.
 
-The folder is then zipped to `release/spira_v<version>.zip` (version from `VERSION_MAJOR` / `VERSION_MINOR` in `spira.py`; an existing zip of the same version is replaced). The zip leaves out `database/backups/`, the `*.backup` files and `debug.log`, so the backups made when you test-run the release don't end up in it.
+The folder is then zipped to `release/spira_v<version>.zip` (version from `VERSION_MAJOR` / `VERSION_MINOR` in `spira.py`; an existing zip of the same version is replaced). In the zip, `database/` is always empty, and the `*.backup` files and `debug.log` are left out, so the collection and backups made when you test-run the release never end up in it.
 
 Back up your database file before testing database changes, or work on a copy of it.
