@@ -1,5 +1,8 @@
 # Spira
 
+> [!NOTE]
+> 🇫🇷 Description française disponible [plus bas](#présentation-).
+
 Spira is a desktop application for cataloguing a seashell collection. Interface and user manual in **English and French** 🇬🇧 🇫🇷.
 
 ![Spira main window: the collection list, the selected record, its photo and where it was found](docs/screenshots/main_window.jpg)
