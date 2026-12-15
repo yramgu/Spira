@@ -1,29 +1,21 @@
 # Spira
 
-Spira is a desktop application for cataloguing a seashell collection.
-
-> **🇬🇧 English · 🇫🇷 Français** — Spira is fully available in **English and French**: the whole interface *and* the built-in user manual. Switch at any time with **Settings > Language**; Spira remembers your choice.
-
-Each shell gets a record: family, species, variant, author, locality, size, storage place, estimated value and price paid, comments, up to two photos, and the place where it was found on a world map.
-
-With Spira you can:
-
-- **Find** a shell by typing part of its family or species name, search on any field with the advanced search (prices too: `>100`, `<20`, `10-50`), or draw a zone on the map to list the shells found in a region
-- **Look** at the photos full screen and see on the map where the shell was found
-- **Add, edit and delete** records, with an undo after a delete
-- **Check a species name** against [WoRMS](https://www.marinespecies.org/), the World Register of Marine Species: spelling, author and year, current accepted name (needs an internet connection)
-- **See statistics**: size and value of the collection, every family, a map of all the shells, the most valuable ones, and which records are still incomplete, with one click to list them and fill them in
-- **Print** a record, or the whole collection as a catalogue with photos (preview, printer or PDF)
-- **Export** the collection to Excel
-- **Keep your data safe**: automatic backups at each start and before each delete, a manual backup, and a restore from a list of backups
-
-You can also choose a light or dark theme (or follow Windows) and the currency of the prices (€, £, $, CHF or any other). The first time Spira starts without a database, it creates an empty one.
-
-The user manual opens with the **Help** button or the **F1** key.
+Spira is a desktop application for cataloguing a seashell collection. Interface and user manual in **English and French** 🇬🇧 🇫🇷.
 
 ![Spira main window: the collection list, the selected record, its photo and where it was found](docs/screenshots/main_window.jpg)
 
 *The main window: the collection list, the chosen record, its photo and where it was found.*
+
+- **One record per shell**: family, species, locality, size, storage place, value, comments, two photos and where it was found on a world map
+- **Quick search** by typing part of a family or species name
+- **Add, edit and delete** records, with undo after a delete
+- **Photos full screen** and the find location on the map
+- **Print** a record or a full catalogue with photos (printer or PDF), **export** to Excel
+- **Automatic backups**, and restore in a few clicks
+- **Statistics**: totals, families, map of the collection, most valuable shells, records still to complete
+- **Advanced search** on any field, price ranges included (`>100`, `10-50`), or by drawing a zone on the map
+- **Name check** against [WoRMS](https://www.marinespecies.org/), the World Register of Marine Species (online)
+- **User manual** accessible through **help button** or pressing **F1**
 
 ![Spira statistics window: totals, families, map of the collection, records to complete, most valuable shells](docs/screenshots/statistics.jpg)
 
