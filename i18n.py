@@ -162,6 +162,13 @@ EN = {
     "À propos": "About",
     "Sauvegarder la base…": "Back up the database…",
     "À propos de Spira": "About Spira",
+    "Spira est un logiciel libre, distribué sous la licence publique générale GNU, version 3.":
+        "Spira is free software, released under the GNU General Public License, version 3.",
+    "Il est fourni SANS AUCUNE GARANTIE.": "It comes with ABSOLUTELY NO WARRANTY.",
+    "Code source :": "Source code:",
+    "Licence :": "License:",
+    "Le texte de la licence est aussi dans le fichier LICENSE, dans le dossier de Spira.":
+        "The license text is also in the LICENSE file, in the Spira folder.",
     "entrées": "entries",
     "Base v": "Database v",
     "Mise à jour": "Updated",

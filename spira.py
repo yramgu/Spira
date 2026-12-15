@@ -74,6 +74,10 @@ from i18n import tr, trn
 VERSION_MAJOR = 2
 VERSION_MINOR = 1
 
+# shown in the About box (GPL v3 legal notices)
+SOURCE_URL  = "https://github.com/yramgu/Spira"
+LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+
 AUTO_BACKUPS  = 5           # automatic backups kept in database/backups ("auto_backups" in config.json)
 UNDO_DELAY_MS = 20000       # how long "Annuler la suppression" stays available
 
@@ -279,7 +283,20 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         msg = QMessageBox(self)
         msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(115, 115))
-        msg.setText(f"© Y. RAMGULAM – 2026\nSpira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
+        msg.setTextFormat(Qt.RichText)
+        msg.setText(f"<b>Spira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}</b><br>© Y. RAMGULAM – 2026")
+        # GPL v3, section 5(d): the legal notices of an interactive program
+        source = SOURCE_URL.split("://")[1]
+        msg.setInformativeText(
+            tr("Spira est un logiciel libre, distribué sous la licence publique générale GNU, version 3.")
+            + "<br>" + tr("Il est fourni SANS AUCUNE GARANTIE.") + "<br><br>"
+            + tr("Code source :") + f' <a href="{SOURCE_URL}">{source}</a><br>'
+            + tr("Licence :") + f' <a href="{LICENSE_URL}">GNU GPL v3</a><br>'
+            + tr("Le texte de la licence est aussi dans le fichier LICENSE, dans le dossier de Spira."))
+        # wide enough for the source code link on one line, in every language
+        info = msg.findChild(QtWidgets.QLabel, "qt_msgbox_informativelabel")
+        if info is not None:
+            info.setMinimumWidth(info.fontMetrics().horizontalAdvance(tr("Code source :") + " " + source) + 12)
         msg.setWindowTitle(tr("À propos de Spira"))
         msg.exec_()
 

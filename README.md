@@ -31,7 +31,7 @@ The user manual opens with the **Help** button or the **F1** key.
 
 ## Download
 
-Ready-to-use Windows versions are on the **[Releases page](https://github.com/yramgu/coquille-explorer/releases)**: no Python needed.
+Ready-to-use Windows versions are on the **[Releases page](https://github.com/yramgu/Spira/releases)**: no Python needed.
 
 1. Download `spira_v<version>.zip` from the latest release.
 2. Unzip it anywhere, for example in your Documents.
