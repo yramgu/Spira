@@ -63,6 +63,8 @@ import class_worms
 import shutil
 import geo
 import theme
+import i18n
+from i18n import tr, trn
 
 
 #######################################################################################
@@ -70,7 +72,7 @@ import theme
 #######################################################################################
 
 VERSION_MAJOR = 2
-VERSION_MINOR = 0
+VERSION_MINOR = 1
 
 AUTO_BACKUPS  = 5           # automatic backups kept in database/backups ("auto_backups" in config.json)
 UNDO_DELAY_MS = 20000       # how long "Annuler la suppression" stays available
@@ -97,7 +99,19 @@ class Window(QMainWindow, Ui_MainWindow):
         # Read Config file
         #
         self.config = Config()
-        self.user_config = self.config.load_config(file=self.config.path + "/config/config.json")["User_Settings"]
+        self.config_file = self.config.path + "/config/config.json"
+        self.config_data = self.config.load_config(file=self.config_file)
+        self.user_config = self.config_data["User_Settings"]
+
+        # interface language ("language" in config.json), before any text is created
+        i18n.set_language(self.user_config.get("language", i18n.DEFAULT_LANGUAGE))
+        i18n.install_qt_translator(QtWidgets.QApplication.instance())
+        # currency of the prices ("currency" in config.json: "€", "£", "CHF"...), read in the price fields
+        class_export.set_currency(self.user_config.get("currency", class_export.DEFAULT_CURRENCY))
+        # colour theme ("theme" in config.json: system, light or dark), before any widget is built
+        self.applied_theme = theme.set_theme(self.user_config.get("theme", theme.DEFAULT_THEME))
+        theme.apply_app_theme(QtWidgets.QApplication.instance())
+        logger.info("Theme: %s (%s)", self.user_config.get("theme", theme.DEFAULT_THEME), self.applied_theme)
 
         # set icon
         self.icon = self.config.path + '/ui/icon.ico'
@@ -115,6 +129,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.setWindowTitle(f"Spira v{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
         # modern layout (header, cards, status bar) built from the Designer widgets
         theme.apply_window_skin(self)
+        for name in self.FIELD_EXAMPLES:      # their examples are written in italic
+            theme.track_empty(getattr(self, name))
         self.status_timer = QTimer(self)
         self.status_timer.setSingleShot(True)
         self.status_timer.timeout.connect(self.update_status)
@@ -124,6 +140,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.undo_timer.setSingleShot(True)
         self.undo_timer.timeout.connect(self.expire_undo)
         self.add_menu_actions()
+        # the menus never fold behind a "»" button: the header figures make room instead (fit_header)
+        self.menubar.setMinimumWidth(self.menubar.sizeHint().width())
 
         # Enable antialias for prettier plots
         pg.setConfigOptions(antialias=True)
@@ -151,18 +169,23 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # automatic backup of the db before anything touches it
         db_path = self.config.path + "/database/" + self.user_config["db"]
-        try:
-            Db.auto_backup(db_path, keep=int(self.user_config.get("auto_backups", AUTO_BACKUPS)))
-        except (OSError, ValueError):
-            logger.exception("Automatic backup failed")
+        if os.path.exists(db_path):     # first use: no db yet, nothing to back up
+            try:
+                Db.auto_backup(db_path, keep=int(self.user_config.get("auto_backups", AUTO_BACKUPS)))
+            except (OSError, ValueError):
+                logger.exception("Automatic backup failed")
 
-        # Instanciate DB (upgrades the schema on first run with this version)
+        # Instanciate DB (upgrades the schema on first run with this version,
+        # creates an empty one on first use)
         self.db  = Db()
         try:
-            self.db.open_db(db_path)
-        except DbError as error:
+            created = self.db.open_db(db_path, create_if_missing=True)
+        except (DbError, OSError) as error:
             self.display_error(str(error))
             os._exit(0)
+        if created:
+            self.display_info(tr("Base de données initialisée.\n\nUne nouvelle base vide a été créée :\n{path}",
+                                 path=os.path.normpath(db_path)))
         self.db.get_data()
         self.update_db_summary()
         self.update_table(self.db.data)
@@ -227,7 +250,7 @@ class Window(QMainWindow, Ui_MainWindow):
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Critical)
         msg.setText(message)
-        msg.setWindowTitle("Error")
+        msg.setWindowTitle(tr("Erreur"))
         msg.exec_()
 
     def display_warning(self, message):
@@ -237,7 +260,7 @@ class Window(QMainWindow, Ui_MainWindow):
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Warning)
         msg.setText(message)
-        msg.setWindowTitle("Warning")
+        msg.setWindowTitle(tr("Avertissement"))
         msg.exec_()
 
     def display_info(self, message):
@@ -247,7 +270,7 @@ class Window(QMainWindow, Ui_MainWindow):
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Information)
         msg.setText(message)
-        msg.setWindowTitle("Info")
+        msg.setWindowTitle(tr("Information"))
         msg.exec_()
 
     def about(self):
@@ -257,7 +280,7 @@ class Window(QMainWindow, Ui_MainWindow):
         msg = QMessageBox(self)
         msg.setIconPixmap(QtGui.QIcon(self.icon).pixmap(115, 115))
         msg.setText(f"© Y. RAMGULAM – 2026\nSpira V{self.VERSION_MAJOR}.{self.VERSION_MINOR}")
-        msg.setWindowTitle("À propos de Spira")
+        msg.setWindowTitle(tr("À propos de Spira"))
         msg.exec_()
 
     def display_warning_delete(self):
@@ -269,11 +292,12 @@ class Window(QMainWindow, Ui_MainWindow):
             msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
             msg.setDefaultButton(QMessageBox.Cancel)
             msg.setIcon(QMessageBox.Warning)
-            msg.setWindowTitle("Supprimer")
-            msg.setText(f"Supprimer la fiche « {self.desc_espece.text()} » (variante {self.desc_variante.text()}) ?")
-            msg.setInformativeText("Vous pourrez annuler la suppression pendant quelques secondes.")
-            msg.button(QMessageBox.Ok).setText("Supprimer")
-            msg.button(QMessageBox.Cancel).setText("Annuler")
+            msg.setWindowTitle(tr("Supprimer"))
+            msg.setText(tr("Supprimer la fiche « {espece} » (variante {variante}) ?",
+                           espece=self.desc_espece.text(), variante=self.desc_variante.text()))
+            msg.setInformativeText(tr("Vous pourrez annuler la suppression pendant quelques secondes."))
+            msg.button(QMessageBox.Ok).setText(tr("Supprimer"))
+            msg.button(QMessageBox.Cancel).setText(tr("Annuler"))
             # compare the standard button, not its (locale dependent) text
             if msg.exec_() == QMessageBox.Ok:
                 self.delete_entry()
@@ -296,11 +320,30 @@ class Window(QMainWindow, Ui_MainWindow):
     EDITABLE_FIELDS = ("desc_famille", "desc_espece", "desc_auteur", "desc_localite", "desc_stockage",
                        "desc_taille", "desc_est_price", "desc_real_price", "desc_comment")
 
+    # example shown in grey italic in an empty field while editing ({currency}: the prices' currency)
+    FIELD_EXAMPLES = {
+        "desc_famille":    "ex. Cypraeidae",
+        "desc_espece":     "ex. Cypraea tigris",
+        "desc_variante":   "Automatique",
+        "desc_auteur":     "ex. Linnaeus, 1758",
+        "desc_localite":   "ex. Philippines, Cebu, plage, 2 m de fond",
+        "desc_stockage":   "ex. Boîte 3, tiroir 2",
+        "desc_taille":     "ex. 65 mm",
+        "desc_est_price":  "ex. 25 {currency}",
+        "desc_real_price": "ex. 15 {currency}",
+        "desc_comment":    "ex. Trouvée vivante, belles couleurs, petit défaut au bord",
+    }
+
     def _set_fields_editable(self, editable):
         """
-        Toggle the description fields; their look comes from the [readOnly] stylesheet rules
+        Toggle the description fields; their look comes from the [readOnly] stylesheet rules.
+        The examples of FIELD_EXAMPLES show in the empty fields only while editing: in a record
+        being read they would look like its data.
         """
         self.btn_save.setEnabled(editable)
+        for name, example in self.FIELD_EXAMPLES.items():
+            getattr(self, name).setPlaceholderText(
+                tr(example, currency=class_export.currency()) if editable else "")
         for name in self.EDITABLE_FIELDS:
             widget = getattr(self, name)
             widget.setReadOnly(not editable)
@@ -329,7 +372,7 @@ class Window(QMainWindow, Ui_MainWindow):
         editing = mode in ("EDIT", "CREATE")
         self._set_fields_editable(editing)
 
-        self.badge.setText({"VIEW": "Lecture", "EDIT": "Édition", "CREATE": "Nouvelle"}[mode])
+        self.badge.setText(tr({"VIEW": "Lecture", "EDIT": "Édition", "CREATE": "Nouvelle"}[mode]))
         self.badge.setProperty("mode", "edit" if editing else "view")
         theme.repolish(self.badge)
 
@@ -353,11 +396,11 @@ class Window(QMainWindow, Ui_MainWindow):
         self.edit_snapshot = self.form_state() if editing else None
 
         if editing:
-            self.lbl_footer_hint.setText("Photo et carte : cliquez pour modifier.")
+            self.lbl_footer_hint.setText(tr("Photo et carte : cliquez pour modifier."))
         elif self.coquille_selected:
-            self.lbl_footer_hint.setText("Cliquez sur Modifier pour éditer.")
+            self.lbl_footer_hint.setText(tr("Cliquez sur Modifier pour éditer."))
         else:
-            self.lbl_footer_hint.setText("Sélectionnez un coquillage dans la collection.")
+            self.lbl_footer_hint.setText(tr("Sélectionnez un coquillage dans la collection."))
         self.update_map_hint(self.map.lon, self.map.lat)
         self.update_photo_placeholder()
         self.update_status()
@@ -392,13 +435,13 @@ class Window(QMainWindow, Ui_MainWindow):
             return True
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Question)
-        msg.setWindowTitle("Modifications non enregistrées")
-        msg.setText("Voulez-vous enregistrer les modifications de cette fiche ?")
+        msg.setWindowTitle(tr("Modifications non enregistrées"))
+        msg.setText(tr("Voulez-vous enregistrer les modifications de cette fiche ?"))
         msg.setStandardButtons(QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
         msg.setDefaultButton(QMessageBox.Save)
-        msg.button(QMessageBox.Save).setText("Enregistrer")
-        msg.button(QMessageBox.Discard).setText("Ne pas enregistrer")
-        msg.button(QMessageBox.Cancel).setText("Continuer l'édition")
+        msg.button(QMessageBox.Save).setText(tr("Enregistrer"))
+        msg.button(QMessageBox.Discard).setText(tr("Ne pas enregistrer"))
+        msg.button(QMessageBox.Cancel).setText(tr("Continuer l'édition"))
         answer = msg.exec_()
         if answer == QMessageBox.Save:
             return self.save_entry()        # stays in edit mode if saving failed
@@ -419,13 +462,14 @@ class Window(QMainWindow, Ui_MainWindow):
             self.status_timer.stop()
             if self.mode == "EDIT":
                 self.status_dot.setProperty("status", "edit")
-                self.status_text.setText("Mode édition — modifications non enregistrées")
+                self.status_text.setText(tr("Mode édition — modifications non enregistrées"))
             elif self.mode == "CREATE":
                 self.status_dot.setProperty("status", "edit")
-                self.status_text.setText("Nouvelle entrée — pas encore enregistrée")
+                self.status_text.setText(tr("Nouvelle entrée — pas encore enregistrée"))
             else:
                 self.status_dot.setProperty("status", "ok")
-                self.status_text.setText(f"Prêt · {len(self.db.data)} coquillages dans la base")
+                self.status_text.setText(trn(len(self.db.data), "Prêt · {n} coquillage dans la base",
+                                             "Prêt · {n} coquillages dans la base"))
         theme.repolish(self.status_dot)
 
     def update_map_hint(self, lon, lat):
@@ -437,9 +481,9 @@ class Window(QMainWindow, Ui_MainWindow):
         editing = self.mode in ("EDIT", "CREATE")
         if self.map.has_position(lon, lat):
             coords = geo.format_lonlat(lon, lat)
-            self.lbl_map_hint.setText(f"Cliquez pour déplacer · {coords}" if editing else coords)
+            self.lbl_map_hint.setText(tr("Cliquez pour déplacer · {coords}", coords=coords) if editing else coords)
         else:
-            self.lbl_map_hint.setText("Cliquez sur la carte pour placer" if editing else "Position non définie")
+            self.lbl_map_hint.setText(tr("Cliquez sur la carte pour placer") if editing else tr("Position non définie"))
 
     def update_photo_placeholder(self):
         """
@@ -452,26 +496,26 @@ class Window(QMainWindow, Ui_MainWindow):
         # a second photo only comes with a first one
         self.btn_photo2.setVisible(editing and (has_second or self.image.raw_image is not None))
         if has_second:
-            self.btn_photo2.setText("Retirer la 2e")
+            self.btn_photo2.setText(tr("Retirer la 2e"))
             self.btn_photo2.setIcon(theme.svg_icon("close", theme.INK, 14))
-            self.btn_photo2.setToolTip("Retirer la deuxième photo")
+            self.btn_photo2.setToolTip(tr("Retirer la deuxième photo"))
         else:
-            self.btn_photo2.setText("2e photo")
+            self.btn_photo2.setText(tr("2e photo"))
             self.btn_photo2.setIcon(theme.svg_icon("plus", theme.INK, 14))
-            self.btn_photo2.setToolTip("Ajouter une deuxième photo, affichée à côté de la première\n"
-                                       "(par exemple l'autre face du coquillage)")
+            self.btn_photo2.setToolTip(tr("Ajouter une deuxième photo, affichée à côté de la première\n"
+                                          "(par exemple l'autre face du coquillage)"))
         if editing:
-            self.lbl_photo_hint.setText("Cliquez sur une photo pour la remplacer" if has_second else "Cliquez pour remplacer")
+            self.lbl_photo_hint.setText(tr("Cliquez sur une photo pour la remplacer") if has_second else tr("Cliquez pour remplacer"))
         else:
-            self.lbl_photo_hint.setText("Cliquez sur une photo pour l'agrandir" if has_second else "Cliquez pour agrandir")
+            self.lbl_photo_hint.setText(tr("Cliquez sur une photo pour l'agrandir") if has_second else tr("Cliquez pour agrandir"))
         self.lbl_photo_hint.setVisible(self.image.raw_image is not None)
         if self.image.raw_image is not None:
             self.lbl_photo_empty.hide()
             return
         if self.mode in ("EDIT", "CREATE"):
-            self.lbl_photo_empty.setText("Cliquez ici pour ajouter une photo")
+            self.lbl_photo_empty.setText(tr("Cliquez ici pour ajouter une photo"))
         elif self.coquille_selected:
-            self.lbl_photo_empty.setText("Pas de photo")
+            self.lbl_photo_empty.setText(tr("Pas de photo"))
         else:
             self.lbl_photo_empty.setText("")
         self.lbl_photo_empty.show()
@@ -483,23 +527,39 @@ class Window(QMainWindow, Ui_MainWindow):
         self.lbl_title.setToolTip("")
         if data is not None:
             self.lbl_eyebrow.setText(self.as_text(data["Famille"]).upper())
-            self.lbl_variant_hint.setText(f"Variante {self.as_text(data['Variante'])}")
+            self.lbl_variant_hint.setText(tr("Variante {variante}", variante=self.as_text(data['Variante'])))
             self.set_title(self.as_text(data["Espece"]))
         else:
             self.title_full = None
             self.lbl_eyebrow.setText("")
-            self.lbl_title.setText("Nouvelle entrée" if self.mode == "CREATE" else "Aucune sélection")
+            self.lbl_title.setText(tr("Nouvelle entrée") if self.mode == "CREATE" else tr("Aucune sélection"))
             self.lbl_title.setProperty("role", "titleEmpty")
             self.lbl_variant_hint.setText("")
             theme.repolish(self.lbl_title)
 
     def resizeEvent(self, event):
         """
-        Re-fit the species name when the window size changes
+        Re-fit the header and the species name when the window size changes
         """
         super().resizeEvent(event)
+        self.fit_header(event.size().width())
         if getattr(self, "title_full", None):
             self.set_title(self.title_full)
+
+    def fit_header(self, width):
+        """
+        Header narrower than its content (small screen, longer French menus): hide the
+        least useful figures first - database version, then last update, then entries
+        """
+        layout = self.app_header.layout()
+        optional = (self.header_version, self.header_update, self.header_entries)
+        for widget in optional:
+            widget.setVisible(True)
+        for widget in optional:
+            layout.invalidate()
+            if layout.sizeHint().width() <= width:
+                break
+            widget.setVisible(False)
 
     def set_title(self, name):
         """
@@ -622,7 +682,7 @@ class Window(QMainWindow, Ui_MainWindow):
             self.table.setItem(index, 2, variante)
         self.table.setSortingEnabled(True)
         count = len(data)
-        self.lbl_search_results.setText(f"{count} résultat{'s' if count > 1 else ''}")
+        self.lbl_search_results.setText(trn(count, "{n} résultat", "{n} résultats"))
         # keep the displayed shell highlighted after a reload / filter
         if self.selected_coquille_index is not None:
             for r in range(self.table.rowCount()):
@@ -722,7 +782,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.last_deleted = snapshot
         self.btn_undo.show()
         self.undo_timer.start(UNDO_DELAY_MS)
-        self.update_status(f"Fiche « {snapshot['row']['Espece']} » supprimée", temporary=True)
+        self.update_status(tr("Fiche « {espece} » supprimée", espece=snapshot['row']['Espece']), temporary=True)
 
     def undo_delete(self):
         """
@@ -742,7 +802,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.show_entry(restored_id)
         self.set_mode("VIEW")
         self.reselect_current()
-        self.update_status("Fiche restaurée", temporary=True)
+        self.update_status(tr("Fiche restaurée"), temporary=True)
 
     def expire_undo(self):
         """
@@ -891,13 +951,13 @@ class Window(QMainWindow, Ui_MainWindow):
 
         # validation
         if data["Famille"] == "" or data["Espece"] == "":
-            self.display_warning("Famille and Espece are mandatory")
+            self.display_warning(tr("La famille et l'espèce sont obligatoires."))
             return False
         if self.mode == "CREATE" and self.image.raw_image is None:
-            self.display_warning("Please add an image (click on the image area)")
+            self.display_warning(tr("Ajoutez une photo (cliquez sur la zone de la photo)."))
             return False
         if self.mode == "EDIT" and self.selected_coquille_index is None:
-            self.display_error("No entry selected")
+            self.display_error(tr("Aucune fiche sélectionnée."))
             return False
 
         try:
@@ -922,8 +982,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.reload_db()
         self.show_entry(saved_id)
         self.set_mode("VIEW")
-        self.update_status("Fiche enregistrée", temporary=True)
-        self.display_info("Entry Saved")
+        self.update_status(tr("Fiche enregistrée"), temporary=True)
+        self.display_info(tr("Fiche enregistrée"))
         return True
 
     def clear_fields(self):
@@ -963,7 +1023,8 @@ class Window(QMainWindow, Ui_MainWindow):
         if self.mode == "VIEW":
             # enlarge the photo
             if plot.raw_image is not None:
-                caption = f"{self.desc_famille.text()} · {self.desc_espece.text()} · variante {self.desc_variante.text()}"
+                caption = tr("{famille} · {espece} · variante {variante}", famille=self.desc_famille.text(),
+                             espece=self.desc_espece.text(), variante=self.desc_variante.text())
                 # both photos in the viewer (arrows go from one to the other), starting with the clicked one
                 photos = [self.image.raw_image, self.image2.raw_image]
                 index = sum(1 for photo in photos[:slot - 1] if photo is not None)
@@ -979,9 +1040,9 @@ class Window(QMainWindow, Ui_MainWindow):
         Returns True if a new photo was loaded.
         """
         filename = QtWidgets.QFileDialog.getOpenFileName(self,
-                                                         'Open File',
+                                                         tr("Choisir une photo"),
                                                          self.config.path,
-                                                         'Image files (*.JPG; *.PNG; *.BMP; *.jpg; *.png; *.bmp)')[0]
+                                                         tr("Images") + " (*.JPG; *.PNG; *.BMP; *.jpg; *.png; *.bmp)")[0]
         if filename == "":
             return False
         logger.info("Opening Image %s for photo %s", filename, slot)
@@ -996,7 +1057,7 @@ class Window(QMainWindow, Ui_MainWindow):
                 self.image2_changed = True
             loaded = True
         else:
-            self.display_error(f"Cannot open image {filename}")
+            self.display_error(tr("Impossible d'ouvrir l'image {filename}", filename=filename))
             plot.load_image(previous)       # keep the photo that was there
             loaded = False
         self.update_photo_placeholder()
@@ -1043,11 +1104,11 @@ class Window(QMainWindow, Ui_MainWindow):
             return
         espece = self.desc_espece.text().strip()
         if not espece:
-            self.show_name_message("Écrivez d'abord le nom de l'espèce, puis cliquez sur « Vérifier le nom ».")
+            self.show_name_message(tr("Écrivez d'abord le nom de l'espèce, puis cliquez sur « Vérifier le nom »."))
             return
         self.worms_request = self.worms.start(self.desc_famille.text(), espece)
         self.btn_check_name.setEnabled(False)
-        self.btn_check_name.setText("Recherche…")
+        self.btn_check_name.setText(tr("Recherche…"))
         logger.info("WoRMS lookup %s: %s / %s", self.worms_request, self.desc_famille.text(), espece)
 
     def cancel_name_check(self):
@@ -1056,7 +1117,7 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         self.worms_request = None
         self.btn_check_name.setEnabled(True)
-        self.btn_check_name.setText("Vérifier le nom")
+        self.btn_check_name.setText(tr("Vérifier le nom"))
 
     def worms_result(self, request_id, result):
         """
@@ -1072,10 +1133,11 @@ class Window(QMainWindow, Ui_MainWindow):
             return
         if not result.candidates:
             hint = ("" if result.with_genus or len(result.espece.split()) > 1 else
-                    "\n\nAstuce : écrivez aussi le genre (par exemple « Cypraea tigris ») : "
-                    "WoRMS pourra alors corriger l'orthographe.")
-            family = f" dans la famille {result.famille}" if result.famille else ""
-            self.show_name_message(f"WoRMS ne connaît pas l'espèce « {result.espece} »{family}.{hint}")
+                    tr("\n\nAstuce : écrivez aussi le genre (par exemple « Cypraea tigris ») : "
+                       "WoRMS pourra alors corriger l'orthographe."))
+            family = tr(" dans la famille {famille}", famille=result.famille) if result.famille else ""
+            self.show_name_message(tr("WoRMS ne connaît pas l'espèce « {espece} »{family}.{hint}",
+                                      espece=result.espece, family=family, hint=hint))
             return
         current = {"Famille": self.desc_famille.text(), "Espece": self.desc_espece.text(),
                    "Auteur": self.desc_auteur.text()}
@@ -1089,12 +1151,12 @@ class Window(QMainWindow, Ui_MainWindow):
             fields[key].setText(value)
         if changes:
             logger.info("WoRMS changes applied: %s", changes)
-            self.update_status("Fiche mise à jour d'après WoRMS : pensez à enregistrer", temporary=True)
+            self.update_status(tr("Fiche mise à jour d'après WoRMS : pensez à enregistrer"), temporary=True)
 
     def show_name_message(self, text, icon=QMessageBox.Information):
         msg = QMessageBox(self)
         msg.setIcon(icon)
-        msg.setWindowTitle("Vérifier le nom")
+        msg.setWindowTitle(tr("Vérifier le nom"))
         msg.setText(text)
         msg.exec_()
 
@@ -1108,13 +1170,13 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         # open dialog
         filename = QtWidgets.QFileDialog.getSaveFileName(self,
-                                                        'Save File',
+                                                        tr("Sauvegarder la base"),
                                                         self.config.path + "/database/",
-                                                        'DB files (*.db)')[0]
+                                                        tr("Base Spira") + " (*.db)")[0]
         if filename != "":
             self.db.backup_db(source = self.config.path + "/database/" + self.user_config["db"],
                               target = filename)
-            self.update_status("Base sauvegardée", temporary=True)
+            self.update_status(tr("Base sauvegardée"), temporary=True)
 
     #--------------------------------------------------
     #             print / export
@@ -1124,10 +1186,10 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         Fichier menu: print sheet, print catalogue, export to Excel, then the existing backup action
         """
-        self.action_print = QtWidgets.QAction(theme.svg_icon("print", theme.INK), "Imprimer la fiche…", self)
+        self.action_print = QtWidgets.QAction(theme.svg_icon("print", theme.INK), tr("Imprimer la fiche…"), self)
         self.action_print.setShortcut(QtGui.QKeySequence.Print)
-        self.action_catalogue = QtWidgets.QAction(theme.svg_icon("book", theme.INK), "Imprimer le catalogue…", self)
-        self.action_export = QtWidgets.QAction(theme.svg_icon("table", theme.INK), "Exporter la collection vers Excel…", self)
+        self.action_catalogue = QtWidgets.QAction(theme.svg_icon("book", theme.INK), tr("Imprimer le catalogue…"), self)
+        self.action_export = QtWidgets.QAction(theme.svg_icon("table", theme.INK), tr("Exporter la collection vers Excel…"), self)
         self.actionBackup_Database.setIcon(theme.svg_icon("download", theme.INK))
         self.menuFile.insertAction(self.actionBackup_Database, self.action_print)
         self.menuFile.insertAction(self.actionBackup_Database, self.action_catalogue)
@@ -1135,13 +1197,13 @@ class Window(QMainWindow, Ui_MainWindow):
         self.menuFile.insertSeparator(self.actionBackup_Database)
 
         # Outils menu, between Fichier and À propos
-        self.menuTools = QtWidgets.QMenu("Outils", self.menubar)
+        self.menuTools = QtWidgets.QMenu(tr("Outils"), self.menubar)
         self.menubar.insertMenu(self.menuAbout.menuAction(), self.menuTools)
-        self.action_stats = QtWidgets.QAction(theme.svg_icon("chart", theme.INK), "Statistiques…", self)
-        self.action_search = QtWidgets.QAction(theme.svg_icon("search", theme.INK), "Recherche avancée…", self)
+        self.action_stats = QtWidgets.QAction(theme.svg_icon("chart", theme.INK), tr("Statistiques…"), self)
+        self.action_search = QtWidgets.QAction(theme.svg_icon("search", theme.INK), tr("Recherche avancée…"), self)
         self.action_search.setShortcut(QtGui.QKeySequence.Find)
-        self.action_restore =QtWidgets.QAction(theme.svg_icon("restore", theme.INK), "Restaurer une sauvegarde…", self)
-        self.action_backups_folder = QtWidgets.QAction(theme.svg_icon("folder", theme.INK), "Ouvrir le dossier des sauvegardes", self)
+        self.action_restore =QtWidgets.QAction(theme.svg_icon("restore", theme.INK), tr("Restaurer une sauvegarde…"), self)
+        self.action_backups_folder = QtWidgets.QAction(theme.svg_icon("folder", theme.INK), tr("Ouvrir le dossier des sauvegardes"), self)
         self.menuTools.addAction(self.action_stats)
         self.menuTools.addAction(self.action_search)
         self.menuTools.addSeparator()
@@ -1149,10 +1211,198 @@ class Window(QMainWindow, Ui_MainWindow):
         self.menuTools.addAction(self.action_backups_folder)
 
         # À propos menu: user manual (F1), also behind the Aide button of the header
-        self.action_manual = QtWidgets.QAction(theme.svg_icon("help", theme.INK), "Manuel d'utilisation", self)
+        self.action_manual = QtWidgets.QAction(theme.svg_icon("help", theme.INK), tr("Manuel d'utilisation"), self)
         self.action_manual.setShortcut(QtGui.QKeySequence.HelpContents)
         self.menuAbout.insertAction(self.actionAbout, self.action_manual)
         self.addAction(self.action_manual)          # F1 works anywhere in the window
+
+        # Paramètres menu, between Outils and À propos: Langue > English / Français
+        self.menuSettings = QtWidgets.QMenu(tr("Paramètres"), self.menubar)
+        self.menubar.insertMenu(self.menuAbout.menuAction(), self.menuSettings)
+        self.menuLanguage = self.menuSettings.addMenu(theme.svg_icon("language", theme.INK), tr("Langue"))
+        self.language_group = QtWidgets.QActionGroup(self)
+        self.language_group.setExclusive(True)
+        self.language_actions = {}
+        for code, name in i18n.LANGUAGES.items():       # each language under its own name
+            action = QtWidgets.QAction(name, self, checkable=True)
+            action.setChecked(code == self.user_config.get("language", i18n.DEFAULT_LANGUAGE))
+            action.triggered.connect(lambda checked, code=code: self.change_language(code))
+            self.language_group.addAction(action)
+            self.menuLanguage.addAction(action)
+            self.language_actions[code] = action
+
+        # Paramètres > Thème > Système / Clair / Sombre
+        self.menuTheme = self.menuSettings.addMenu(theme.svg_icon("theme", theme.INK), tr("Thème"))
+        self.theme_group = QtWidgets.QActionGroup(self)
+        self.theme_group.setExclusive(True)
+        self.theme_actions = {}
+        current = self.user_config.get("theme", theme.DEFAULT_THEME)
+        if current not in theme.THEMES:
+            current = theme.DEFAULT_THEME
+        for code, name in zip(theme.THEMES, ("Système", "Clair", "Sombre")):
+            action = QtWidgets.QAction(tr(name), self, checkable=True)
+            action.setChecked(code == current)
+            action.triggered.connect(lambda checked, code=code: self.change_theme(code))
+            self.theme_group.addAction(action)
+            self.menuTheme.addAction(action)
+            self.theme_actions[code] = action
+
+        # Paramètres > Devise > € / £ / $ / CHF / Autre… (any text, asked for)
+        self.menuCurrency = self.menuSettings.addMenu(theme.svg_icon("currency", theme.INK), tr("Devise"))
+        self.currency_group = QtWidgets.QActionGroup(self)
+        self.currency_group.setExclusive(True)
+        self.currency_actions = {}
+        for symbol, name in (("€", "Euro (€)"), ("£", "Livre sterling (£)"),
+                             ("$", "Dollar ($)"), ("CHF", "Franc suisse (CHF)")):
+            action = QtWidgets.QAction(tr(name), self, checkable=True)
+            action.triggered.connect(lambda checked, symbol=symbol: self.change_currency(symbol))
+            self.currency_group.addAction(action)
+            self.menuCurrency.addAction(action)
+            self.currency_actions[symbol] = action
+        self.menuCurrency.addSeparator()
+        self.action_currency_other = QtWidgets.QAction(tr("Autre…"), self, checkable=True)
+        self.action_currency_other.triggered.connect(self.ask_currency)
+        self.currency_group.addAction(self.action_currency_other)
+        self.menuCurrency.addAction(self.action_currency_other)
+        self.check_currency()
+
+    #--------------------------------------------------
+    #             Paramètres: language
+    #--------------------------------------------------
+
+    def change_language(self, code):
+        """
+        Paramètres > Langue: save the language in config.json; it applies at the next start,
+        so offer to restart now. The question is asked in the chosen language.
+        """
+        if code == self.user_config.get("language", i18n.DEFAULT_LANGUAGE):
+            return
+        self.user_config["language"] = code
+        try:
+            self.config.save_config(self.config_file, self.config_data)
+        except OSError as error:
+            logger.exception("Cannot save the language in %s", self.config_file)
+            self.display_error(str(error))
+            return
+        logger.info("Language set to %s in config", code)
+        if code == i18n.language():             # back to the language already shown
+            return
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Question)
+        msg.setWindowTitle(i18n.tr_for(code, "Langue"))
+        msg.setText(i18n.tr_for(code, "Spira doit redémarrer pour changer de langue. Redémarrer maintenant ?"))
+        msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg.setDefaultButton(QMessageBox.Yes)
+        msg.button(QMessageBox.Yes).setText(i18n.tr_for(code, "Redémarrer maintenant"))
+        msg.button(QMessageBox.No).setText(i18n.tr_for(code, "Plus tard"))
+        if msg.exec_() == QMessageBox.Yes and self.confirm_leave_edit():
+            self.restart()
+        else:
+            self.update_status(i18n.tr_for(code, "La langue sera changée au prochain démarrage de Spira"), temporary=True)
+
+    #--------------------------------------------------
+    #             Paramètres: theme
+    #--------------------------------------------------
+
+    def change_theme(self, code):
+        """
+        Paramètres > Thème: save the theme in config.json (remembered for the next starts);
+        it applies at start-up, so offer to restart now when the colours would change
+        """
+        if code == self.user_config.get("theme", theme.DEFAULT_THEME):
+            return
+        self.user_config["theme"] = code
+        try:
+            self.config.save_config(self.config_file, self.config_data)
+        except OSError as error:
+            logger.exception("Cannot save the theme in %s", self.config_file)
+            self.display_error(str(error))
+            return
+        logger.info("Theme set to %s in config", code)
+        if theme.resolve_theme(code) == self.applied_theme:     # same colours (e.g. System = Clair)
+            return
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Question)
+        msg.setWindowTitle(tr("Thème"))
+        msg.setText(tr("Spira doit redémarrer pour changer de thème. Redémarrer maintenant ?"))
+        msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg.setDefaultButton(QMessageBox.Yes)
+        msg.button(QMessageBox.Yes).setText(tr("Redémarrer maintenant"))
+        msg.button(QMessageBox.No).setText(tr("Plus tard"))
+        if msg.exec_() == QMessageBox.Yes and self.confirm_leave_edit():
+            self.restart(tr("Spira n'a pas pu redémarrer. Relancez-le pour changer de thème."))
+        else:
+            self.update_status(tr("Le thème sera changé au prochain démarrage de Spira"), temporary=True)
+
+    #--------------------------------------------------
+    #             Paramètres: currency
+    #--------------------------------------------------
+
+    def check_currency(self):
+        """
+        Tick the Devise entry of the current currency: one of the list ("EUR" ticks Euro),
+        else Autre, which then shows it
+        """
+        current = class_export.currency()
+        symbol = class_export.currency_symbol(current)
+        if symbol in self.currency_actions:
+            self.currency_actions[symbol].setChecked(True)
+            self.action_currency_other.setText(tr("Autre…"))
+        else:
+            self.action_currency_other.setChecked(True)
+            self.action_currency_other.setText(tr("Autre ({currency})…", currency=current))
+
+    def change_currency(self, text):
+        """
+        Paramètres > Devise: use the currency `text` for the prices from now on (no restart:
+        the price fields are read again each time) and save it in config.json
+        """
+        if text == class_export.currency():
+            self.check_currency()
+            return
+        self.user_config["currency"] = text
+        try:
+            self.config.save_config(self.config_file, self.config_data)
+        except OSError as error:
+            logger.exception("Cannot save the currency in %s", self.config_file)
+            self.display_error(str(error))
+        class_export.set_currency(text)
+        self.check_currency()
+        logger.info("Currency set to %s in config", text)
+        self.update_status(tr("Devise des prix : {currency}", currency=class_export.currency()), temporary=True)
+
+    def ask_currency(self):
+        """
+        Paramètres > Devise > Autre…: any symbol or code ("¥", "JPY"...)
+        """
+        current = class_export.currency()
+        text, ok = QtWidgets.QInputDialog.getText(
+            self, tr("Devise"), tr("Symbole ou code de la devise des prix (ex. ¥, JPY) :"),
+            QtWidgets.QLineEdit.Normal, "" if class_export.currency_symbol(current) else current)
+        if ok and text.strip():
+            self.change_currency(text.strip())
+        else:
+            self.check_currency()       # cancelled: tick the current currency again
+
+    def restart(self, failure_message=None):
+        """
+        Start a new Spira (same program and arguments) and quit this one
+        """
+        logger.info("Restarting")
+        self.db.close()                         # the new instance backs up and opens the db
+        if getattr(sys, "frozen", False):       # Spira.exe
+            program, arguments = sys.executable, sys.argv[1:]
+        else:                                   # python spira.py
+            program, arguments = sys.executable, [os.path.abspath(sys.argv[0])] + sys.argv[1:]
+        started = QtCore.QProcess.startDetached(program, arguments, os.getcwd())
+        if isinstance(started, tuple):          # PyQt5 gives (ok, pid) for this overload
+            started = started[0]
+        if not started:
+            logger.error("Could not start %s %s", program, arguments)
+            self.db.open_db(self.db.path)
+            self.display_error(failure_message or tr("Spira n'a pas pu redémarrer. Relancez-le pour changer de langue."))
+            return
+        os._exit(0)
 
     def open_stats(self):
         """
@@ -1204,7 +1454,7 @@ class Window(QMainWindow, Ui_MainWindow):
         self.filter_origin = None
         self.search_espece.clear()
         self.search_famille.setText(famille)
-        self.update_status(f"Collection filtrée sur la famille {famille}", temporary=True)
+        self.update_status(tr("Collection filtrée sur la famille {famille}", famille=famille), temporary=True)
 
     def show_entry_from_stats(self, entry_id):
         """
@@ -1241,13 +1491,14 @@ class Window(QMainWindow, Ui_MainWindow):
         self.filter_origin = "search" if set(criteria) - {"zone"} else ("zone" if criteria else None)
         self.filter_db()
         if self.advanced_criteria:
-            self.update_status(f"Recherche avancée : {len(self.db.subset_data)} résultat(s)", temporary=True)
+            self.update_status(trn(len(self.db.subset_data), "Recherche avancée : {n} résultat",
+                                   "Recherche avancée : {n} résultats"), temporary=True)
 
     def clear_advanced_search(self):
         self.advanced_criteria = {}
         self.filter_origin = None
         self.filter_db()
-        self.update_status("Recherche effacée : toute la collection est affichée", temporary=True)
+        self.update_status(tr("Recherche effacée : toute la collection est affichée"), temporary=True)
 
     def show_missing(self, key):
         """
@@ -1272,7 +1523,7 @@ class Window(QMainWindow, Ui_MainWindow):
         if count:
             self.table.selectRow(0)
             self.table_clicked(0, 0)        # first shell ready for "Modifier"
-        self.update_status(f"{count} fiche{'s' if count > 1 else ''} à compléter", temporary=True)
+        self.update_status(trn(count, "{n} fiche à compléter", "{n} fiches à compléter"), temporary=True)
 
     def update_search_banner(self):
         """
@@ -1287,16 +1538,19 @@ class Window(QMainWindow, Ui_MainWindow):
         if self.filter_origin == "completeness":
             count = len(self.db.subset_data)
             if count:
-                self.search_banner_text.setText(f"Fiches à compléter : {description} ({count}). "
-                                                f"Choisissez une fiche, puis cliquez sur Modifier.")
+                self.search_banner_text.setText(tr("Fiches à compléter : {description} ({count}). "
+                                                   "Choisissez une fiche, puis cliquez sur Modifier.",
+                                                   description=description, count=count))
             else:
-                self.search_banner_text.setText(f"Bravo ! Il n'y a plus de fiche {description}.")
+                self.search_banner_text.setText(tr("Bravo ! Il n'y a plus de fiche {description}.",
+                                                   description=description))
         elif self.filter_origin == "zone":
             count = len(self.db.subset_data)
-            self.search_banner_text.setText(f"Carte : {count} coquillage{'s' if count > 1 else ''} "
-                                            f"dans la {description}")
+            self.search_banner_text.setText(trn(count, "Carte : {n} coquillage dans la {description}",
+                                                "Carte : {n} coquillages dans la {description}",
+                                                description=description))
         else:
-            self.search_banner_text.setText(f"Recherche avancée : {description}")
+            self.search_banner_text.setText(tr("Recherche avancée : {description}", description=description))
         self.search_banner.show()
 
     #--------------------------------------------------
@@ -1309,7 +1563,7 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         self.map.enable_zone_selection(checked)
         if checked:
-            self.update_status("Tracez un rectangle sur la carte (cliquez, glissez, relâchez)", temporary=True)
+            self.update_status(tr("Tracez un rectangle sur la carte (cliquez, glissez, relâchez)"), temporary=True)
 
     def apply_map_zone(self, bounds):
         """
@@ -1325,7 +1579,7 @@ class Window(QMainWindow, Ui_MainWindow):
         logger.info("Map zone %s", bounds)
         self.filter_db()
         count = len(self.db.subset_data)
-        self.update_status(f"{count} coquillage{'s' if count > 1 else ''} dans la zone", temporary=True)
+        self.update_status(trn(count, "{n} coquillage dans la zone", "{n} coquillages dans la zone"), temporary=True)
 
     def update_map_zone(self):
         """
@@ -1348,9 +1602,9 @@ class Window(QMainWindow, Ui_MainWindow):
         """
         parts = []
         if self.search_famille.text():
-            parts.append(f"famille « {self.search_famille.text()}… »")
+            parts.append(tr("famille « {text}… »", text=self.search_famille.text()))
         if self.search_espece.text():
-            parts.append(f"espèce « {self.search_espece.text()}… »")
+            parts.append(tr("espèce « {text}… »", text=self.search_espece.text()))
         if self.advanced_criteria:
             parts.append(class_search.describe(self.advanced_criteria))
         return " · ".join(parts)
@@ -1367,12 +1621,12 @@ class Window(QMainWindow, Ui_MainWindow):
         if self.list_is_filtered() and len(self.db.subset_data) != len(self.db.data):
             msg = QMessageBox(self)
             msg.setIcon(QMessageBox.Question)
-            msg.setWindowTitle("Imprimer le catalogue")
-            msg.setText("La liste affiche une sélection. Que voulez-vous imprimer ?")
+            msg.setWindowTitle(tr("Imprimer le catalogue"))
+            msg.setText(tr("La liste affiche une sélection. Que voulez-vous imprimer ?"))
             msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
-            msg.button(QMessageBox.Yes).setText(f"Toute la collection ({len(self.db.data)})")
-            msg.button(QMessageBox.No).setText(f"La liste affichée ({len(self.db.subset_data)})")
-            msg.button(QMessageBox.Cancel).setText("Annuler")
+            msg.button(QMessageBox.Yes).setText(tr("Toute la collection ({count})", count=len(self.db.data)))
+            msg.button(QMessageBox.No).setText(tr("La liste affichée ({count})", count=len(self.db.subset_data)))
+            msg.button(QMessageBox.Cancel).setText(tr("Annuler"))
             answer = msg.exec_()
             if answer == QMessageBox.Cancel:
                 return
@@ -1380,7 +1634,7 @@ class Window(QMainWindow, Ui_MainWindow):
                 rows, note = self.db.subset_data, self.filter_note()
         rows = rows.sort_values(by=["Famille", "Espece", "Variante"]).to_dict("records")
         if not rows:
-            self.display_info("La collection est vide : rien à imprimer.")
+            self.display_info(tr("La collection est vide : rien à imprimer."))
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -1397,14 +1651,18 @@ class Window(QMainWindow, Ui_MainWindow):
 
     def open_manual(self):
         """
-        Aide: open the user manual (ui/manual/manuel.html) in the web browser
+        Aide (F1): open the user manual of the interface language in the web browser
+        (ui/manual/manual_en.html or manuel.html); the other language's if it is missing
         """
-        path = os.path.join(self.config.path, "ui", "manual", "manuel.html")
-        if not os.path.isfile(path):
-            self.display_error("Le manuel d'utilisation est introuvable.")
+        folder = os.path.join(self.config.path, "ui", "manual")
+        names = [i18n.MANUALS[i18n.language()]] + [name for name in i18n.MANUALS.values()
+                                                   if name != i18n.MANUALS[i18n.language()]]
+        path = next((os.path.join(folder, name) for name in names if os.path.isfile(os.path.join(folder, name))), None)
+        if path is None:
+            self.display_error(tr("Le manuel d'utilisation est introuvable."))
             return
         QtGui.QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-        self.update_status("Manuel ouvert dans le navigateur", temporary=True)
+        self.update_status(tr("Manuel ouvert dans le navigateur"), temporary=True)
 
     def open_backups_folder(self):
         """
@@ -1427,15 +1685,16 @@ class Window(QMainWindow, Ui_MainWindow):
             return
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Warning)
-        msg.setWindowTitle("Restaurer une sauvegarde")
-        msg.setText(f"Remplacer la collection actuelle ({len(self.db.data)} coquillages) "
-                    f"par cette sauvegarde ({dialog.chosen_count} coquillages) ?")
-        msg.setInformativeText("La collection actuelle sera d'abord sauvegardée : vous pourrez la retrouver "
-                               "dans Outils > Restaurer une sauvegarde.")
+        msg.setWindowTitle(tr("Restaurer une sauvegarde"))
+        msg.setText(tr("Remplacer la collection actuelle ({current} coquillages) "
+                       "par cette sauvegarde ({chosen} coquillages) ?",
+                       current=len(self.db.data), chosen=dialog.chosen_count))
+        msg.setInformativeText(tr("La collection actuelle sera d'abord sauvegardée : vous pourrez la retrouver "
+                                  "dans Outils > Restaurer une sauvegarde."))
         msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
         msg.setDefaultButton(QMessageBox.Cancel)
-        msg.button(QMessageBox.Ok).setText("Restaurer")
-        msg.button(QMessageBox.Cancel).setText("Annuler")
+        msg.button(QMessageBox.Ok).setText(tr("Restaurer"))
+        msg.button(QMessageBox.Cancel).setText(tr("Annuler"))
         if msg.exec_() != QMessageBox.Ok:
             return
 
@@ -1456,7 +1715,7 @@ class Window(QMainWindow, Ui_MainWindow):
                 self.db.open_db(db_path)
             except (OSError, DbError):
                 logger.exception("Could not reopen the collection after a failed restore")
-            self.display_error(f"La restauration a échoué :\n{error}")
+            self.display_error(tr("La restauration a échoué :\n{error}", error=error))
             return
         logger.info("Restored %s (current collection saved as %s)", dialog.chosen_path, safety)
         self.expire_undo()
@@ -1466,7 +1725,8 @@ class Window(QMainWindow, Ui_MainWindow):
         self.search_espece.clear()
         self.reload_db()
         self.clear_selection()
-        self.update_status(f"Sauvegarde restaurée : {len(self.db.data)} coquillages", temporary=True)
+        self.update_status(trn(len(self.db.data), "Sauvegarde restaurée : {n} coquillage",
+                               "Sauvegarde restaurée : {n} coquillages"), temporary=True)
 
     def print_entry(self):
         """
@@ -1484,12 +1744,19 @@ class Window(QMainWindow, Ui_MainWindow):
             pixmap = QtGui.QPixmap(size * 2)
             pixmap.setDevicePixelRatio(2)
             pixmap.fill(Qt.white)
+            # the sheet is printed on white paper: capture the map in the light colours
+            screen_colors = self.map.colors()
+            paper = theme.PAPER
+            self.map.set_colors(ocean=paper.MAP_OCEAN, land=paper.MAP_LAND, border=paper.MAP_BORDER,
+                                marker_color=paper.ACCENT, label_color=paper.MAP_LABEL,
+                                ocean_label_color=paper.MAP_OCEAN_LABEL)
             painter = QtGui.QPainter(pixmap)
             painter.setRenderHints(QtGui.QPainter.Antialiasing | QtGui.QPainter.SmoothPixmapTransform)
             # pyqtgraph's view renders through a painter; target in logical (1x) coordinates
             self.plt_map.render(painter, QtCore.QRectF(0, 0, size.width(), size.height()),
                                 self.plt_map.viewport().rect())
             painter.end()
+            self.map.set_colors(**screen_colors)
             map_image = pixmap.toImage()
         document = class_print.build_sheet(data, self.image.raw_image, map_image, self.image2.raw_image)
         class_print.print_preview(document, self)
@@ -1499,9 +1766,9 @@ class Window(QMainWindow, Ui_MainWindow):
         Export the whole collection to an .xlsx file and offer to open it
         """
         folder = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or self.config.path
-        suggested = os.path.join(folder, f"Collection coquillages {datetime.now():%Y-%m-%d}.xlsx")
-        filename = QtWidgets.QFileDialog.getSaveFileName(self, "Exporter la collection", suggested,
-                                                         "Classeur Excel (*.xlsx)")[0]
+        suggested = os.path.join(folder, tr("Collection coquillages {date}", date=f"{datetime.now():%Y-%m-%d}") + ".xlsx")
+        filename = QtWidgets.QFileDialog.getSaveFileName(self, tr("Exporter la collection"), suggested,
+                                                         tr("Classeur Excel") + " (*.xlsx)")[0]
         if filename == "":
             return
         if not filename.lower().endswith(".xlsx"):
@@ -1511,18 +1778,19 @@ class Window(QMainWindow, Ui_MainWindow):
             class_export.write_xlsx(filename, rows)
         except OSError as error:
             # typically: the file is open in Excel
-            self.display_error(f"Impossible d'enregistrer le fichier :\n{error}\n\n"
-                               "S'il est ouvert dans Excel, fermez-le et réessayez.")
+            self.display_error(tr("Impossible d'enregistrer le fichier :\n{error}\n\n"
+                                  "S'il est ouvert dans Excel, fermez-le et réessayez.", error=error))
             return
-        self.update_status(f"Collection exportée : {os.path.basename(filename)}", temporary=True)
+        self.update_status(tr("Collection exportée : {name}", name=os.path.basename(filename)), temporary=True)
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Information)
-        msg.setWindowTitle("Exportation terminée")
-        msg.setText(f"{len(rows)} coquillages exportés dans :\n{filename}")
-        msg.setInformativeText("Voulez-vous ouvrir le fichier maintenant ?")
+        msg.setWindowTitle(tr("Exportation terminée"))
+        msg.setText(trn(len(rows), "{n} coquillage exporté dans :\n{filename}",
+                        "{n} coquillages exportés dans :\n{filename}", filename=filename))
+        msg.setInformativeText(tr("Voulez-vous ouvrir le fichier maintenant ?"))
         msg.setStandardButtons(QMessageBox.Open | QMessageBox.Close)
-        msg.button(QMessageBox.Open).setText("Ouvrir")
-        msg.button(QMessageBox.Close).setText("Fermer")
+        msg.button(QMessageBox.Open).setText(tr("Ouvrir"))
+        msg.button(QMessageBox.Close).setText(tr("Fermer"))
         if msg.exec_() == QMessageBox.Open:
             QtGui.QDesktopServices.openUrl(QUrl.fromLocalFile(filename))
 
@@ -1552,7 +1820,6 @@ if __name__ == "__main__":
 
     try:
         app = QApplication(sys.argv)
-        theme.apply_app_theme(app)
         win = Window()
         win.showMaximized()
         sys.exit(app.exec())

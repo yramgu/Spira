@@ -22,6 +22,7 @@ from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout
 
 import theme
+from i18n import tr
 
 #--------------------------------------------------------------------------------------------
 #
@@ -62,7 +63,7 @@ class PhotoViewer(QDialog):
         self.pixmaps = [None] * len(photos)     # converted when first shown
         self.index = min(max(int(index), 0), len(photos) - 1)
         self.base_caption = caption
-        self.setWindowTitle(caption or "Photo")
+        self.setWindowTitle(caption or tr("Photo"))
         self.setObjectName("photoViewer")
         self.setStyleSheet(f"""
             QDialog#photoViewer {{ background: {theme.PHOTO_BG}; }}
@@ -86,7 +87,7 @@ class PhotoViewer(QDialog):
         self.title.setObjectName("viewerCaption")
         top.addWidget(self.title)
         top.addStretch(1)
-        close = QPushButton("Fermer")
+        close = QPushButton(tr("Fermer"))
         close.setIcon(theme.svg_icon("close", "#FFFFFF"))
         close.setCursor(Qt.PointingHandCursor)
         close.setFocusPolicy(Qt.NoFocus)        # arrow keys go to the photos, not to the buttons
@@ -101,8 +102,8 @@ class PhotoViewer(QDialog):
         self.image_label.setAlignment(Qt.AlignCenter)
         self.image_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.image_label.setMinimumSize(1, 1)
-        self.btn_prev = self._nav_button("prev", "Photo précédente (flèche gauche)", -1)
-        self.btn_next = self._nav_button("next", "Photo suivante (flèche droite)", +1)
+        self.btn_prev = self._nav_button("prev", tr("Photo précédente (flèche gauche)"), -1)
+        self.btn_next = self._nav_button("next", tr("Photo suivante (flèche droite)"), +1)
         middle.addWidget(self.btn_prev, 0, Qt.AlignVCenter)
         middle.addWidget(self.image_label, 1)
         middle.addWidget(self.btn_next, 0, Qt.AlignVCenter)
@@ -111,8 +112,8 @@ class PhotoViewer(QDialog):
         self.btn_prev.setVisible(several)
         self.btn_next.setVisible(several)
 
-        hint = QLabel("Flèches ← → pour passer d'une photo à l'autre · cliquez n'importe où ou appuyez sur Échap pour fermer"
-                      if several else "Cliquez n'importe où ou appuyez sur Échap pour fermer")
+        hint = QLabel(tr("Flèches ← → pour passer d'une photo à l'autre · cliquez n'importe où ou appuyez sur Échap pour fermer")
+                      if several else tr("Cliquez n'importe où ou appuyez sur Échap pour fermer"))
         hint.setObjectName("viewerHint")
         hint.setAlignment(Qt.AlignCenter)
         layout.addWidget(hint)
@@ -141,12 +142,14 @@ class PhotoViewer(QDialog):
         self.pixmap = self.pixmaps[self.index]
         caption = self.base_caption
         if len(self.photos) > 1:
-            caption = f"{caption} · photo {self.index + 1}/{len(self.photos)}" if caption else                       f"Photo {self.index + 1}/{len(self.photos)}"
+            values = {"index": self.index + 1, "count": len(self.photos)}
+            caption = (tr("{caption} · photo {index}/{count}", caption=caption, **values) if caption
+                       else tr("Photo {index}/{count}", **values))
         self.title.setText(caption)
-        self.setWindowTitle(caption or "Photo")
+        self.setWindowTitle(caption or tr("Photo"))
         if self.pixmap.isNull():
             self.image_label.clear()
-            self.image_label.setText("Impossible d'afficher cette photo")
+            self.image_label.setText(tr("Impossible d'afficher cette photo"))
         else:
             self._rescale()
 

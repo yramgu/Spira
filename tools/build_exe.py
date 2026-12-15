@@ -3,7 +3,8 @@
 # Purpose:     build the Windows application (release/spira) with PyInstaller
 #
 # Usage (from the project folder, conda env venv-shellfish):
-#     python tools/build_exe.py
+#     python tools/build_exe.py            build, then zip the release
+#     python tools/build_exe.py --no-zip   build only
 #
 # One-folder build (Spira.exe + _internal/), which starts much faster than a
 # one-file exe: nothing has to be unpacked to a temporary folder at each start.
@@ -11,11 +12,16 @@
 #   - ui/ (icon, world map, user manual) is refreshed at each build;
 #   - config/ and database/ are copied only when missing, so that a rebuild never
 #     overwrites the settings or the collection of an existing release.
+# The zip (release/spira_v<major>.<minor>.zip, version read from spira.py) holds the
+# spira/ folder without the database backups and the log of a test run.
 """
 
 import os
+import re
 import sys
 import shutil
+import zipfile
+import fnmatch
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +41,12 @@ UI_FOLDERS = [os.path.join("ui", "manual")]
 # user files copied only if the release does not have them yet
 USER_FOLDERS = ["config", "database"]
 
+# left out of the zip (relative to the release folder): automatic backups made when the
+# release is run (each a full copy of the collection), backups before a delete or an
+# upgrade, and the log, which is rewritten at each start
+ZIP_SKIP_FOLDERS = [os.path.join("database", "backups"), "__pycache__"]
+ZIP_SKIP_FILES = ["*.backup", "debug.log"]
+
 
 def run_pyinstaller():
     args = [sys.executable, "-m", "PyInstaller",
@@ -49,7 +61,7 @@ def run_pyinstaller():
             "--paths", ROOT]
     for module in EXCLUDES:
         args += ["--exclude-module", module]
-    args.append(os.path.join(ROOT, "coquille_explorer.py"))
+    args.append(os.path.join(ROOT, "spira.py"))
     subprocess.run(args, check=True, cwd=ROOT, env=conda_env())
 
 
@@ -109,10 +121,54 @@ def install():
         print(f"  copied {name}/")
 
 
+def app_version():
+    """
+    "2.1" from VERSION_MAJOR / VERSION_MINOR in spira.py (read as text: no Qt import)
+    """
+    with open(os.path.join(ROOT, "spira.py"), encoding="utf-8") as f:
+        text = f.read()
+    major = re.search(r"^VERSION_MAJOR\s*=\s*(\d+)", text, re.M).group(1)
+    minor = re.search(r"^VERSION_MINOR\s*=\s*(\d+)", text, re.M).group(1)
+    return f"{major}.{minor}"
+
+
+def make_zip():
+    """
+    release/spira -> release/spira_v<version>.zip, with spira/ as its top folder.
+    Written to a temporary file first, so an existing zip is only replaced by a complete one.
+    """
+    parent, top = os.path.split(RELEASE)
+    target = os.path.join(parent, f"{top}_v{app_version()}.zip")
+    partial = target + ".part"
+    skipped = 0
+    with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for folder, dirs, files in os.walk(RELEASE):
+            relative = os.path.relpath(folder, RELEASE)
+            kept = []
+            for d in dirs:
+                if os.path.normpath(os.path.join(relative, d)) in ZIP_SKIP_FOLDERS or d in ZIP_SKIP_FOLDERS:
+                    skipped += 1
+                else:
+                    kept.append(d)
+            dirs[:] = kept                                  # os.walk does not go into the skipped ones
+            name = top if relative == "." else os.path.join(top, relative)
+            z.write(folder, name.replace(os.sep, "/") + "/")
+            for f in files:
+                if any(fnmatch.fnmatch(f, pattern) for pattern in ZIP_SKIP_FILES):
+                    skipped += 1
+                    continue
+                z.write(os.path.join(folder, f), os.path.join(name, f).replace(os.sep, "/"))
+    os.replace(partial, target)
+    print(f"  {skipped} backup / log item(s) left out")
+    print(f"Zip ready: {target} ({os.path.getsize(target) / 2**20:.0f} MB)")
+
+
 def main():
     run_pyinstaller()
     install()
     print(f"Application ready: {RELEASE}")
+    if "--no-zip" not in sys.argv[1:]:
+        make_zip()
 
 
 if __name__ == '__main__':
