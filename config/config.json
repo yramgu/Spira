@@ -4,7 +4,7 @@
         "loggingLevel": "DEBUG",
         "mode": "DEBUG",
         "db": "coquille_database_test.db",
-        "language": "en",
+        "language": "fr",
         "currency": "€",
         "max_display": 0,
         "theme": "light"

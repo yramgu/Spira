@@ -10,3 +10,4 @@ debug.log
 /database/*.db
 !/database/coquille_database_test.db
 /divers/screen.PNG
+/divers/screenfr.PNG

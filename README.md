@@ -31,6 +31,39 @@ Ready-to-use Windows versions are on the **[Releases page](https://github.com/yr
 
 Nothing is installed on the computer: the collection, its backups and the settings stay in the `spira` folder, next to `Spira.exe`. To move Spira to another computer, copy the whole folder.
 
+## Présentation 🇫🇷
+
+Spira est une application de bureau pour cataloguer une collection de coquillages. Interface et manuel d'utilisation en **anglais et en français** 🇬🇧 🇫🇷.
+
+![Fenêtre principale de Spira : la liste de la collection, la fiche sélectionnée, sa photo et son lieu de découverte](docs/screenshots/main_window.jpg)
+
+*La fenêtre principale : la liste de la collection, la fiche choisie, sa photo et son lieu de découverte.*
+
+- **Une fiche par coquillage** : famille, espèce, localité, taille, lieu de rangement, valeur, commentaires, deux photos et lieu de découverte sur une carte du monde
+- **Recherche rapide** en tapant une partie du nom de famille ou d'espèce
+- **Ajout, modification et suppression** de fiches, avec annulation après une suppression
+- **Photos en plein écran** et lieu de découverte sur la carte
+- **Impression** d'une fiche ou d'un catalogue complet avec photos (imprimante ou PDF), **export** vers Excel
+- **Sauvegardes automatiques**, et restauration en quelques clics
+- **Statistiques** : totaux, familles, carte de la collection, coquillages les plus précieux, fiches à compléter
+- **Recherche avancée** sur n'importe quel champ, fourchettes de prix comprises (`>100`, `10-50`), ou en dessinant une zone sur la carte
+- **Vérification des noms** auprès de [WoRMS](https://www.marinespecies.org/), le registre mondial des espèces marines (en ligne)
+- **Manuel d'utilisation** accessible par le **bouton d'aide** ou la touche **F1**
+
+![Fenêtre des statistiques de Spira : totaux, familles, carte de la collection, fiches à compléter, coquillages les plus précieux](docs/screenshots/statistics.jpg)
+
+*Outils > Statistiques : une vue d'ensemble de toute la collection. Cliquez sur une famille, un coquillage ou un champ incomplet pour accéder aux fiches correspondantes.*
+
+### Téléchargement
+
+Des versions Windows prêtes à l'emploi sont disponibles sur la **[page Releases](https://github.com/yramgu/Spira/releases)** : Python n'est pas nécessaire.
+
+1. Téléchargez `spira_v<version>.zip` depuis la dernière version publiée.
+2. Décompressez-le où vous voulez, par exemple dans vos Documents.
+3. Ouvrez le dossier `spira` et double-cliquez sur `Spira.exe`.
+
+Rien n'est installé sur l'ordinateur : la collection, ses sauvegardes et les réglages restent dans le dossier `spira`, à côté de `Spira.exe`. Pour déplacer Spira sur un autre ordinateur, copiez le dossier entier.
+
 ## License
 
 Copyright © 2026 yramgu
